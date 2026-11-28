@@ -65,11 +65,11 @@ function client() {
   };
 }
 
-test('register gives 1,000,000 aura and logs you in', async () => {
+test('register gives the starting aura and logs you in', async () => {
   const api = client();
   const r = await api('POST', '/auth/register', { username: 'doge', password: 'muchsecure' });
   assert.equal(r.status, 201);
-  assert.equal(r.body.user.aura, 1_000_000);
+  assert.equal(r.body.user.aura, START);
   assert.equal(r.body.user.password_hash, undefined);
   const me = await api('GET', '/auth/me');
   assert.equal(me.body.user.username, 'doge');
@@ -120,7 +120,7 @@ test('trading moves the price through the AMM', async () => {
 test('cannot spend more aura than you have, or trade logged out', async () => {
   const api = client();
   await api('POST', '/auth/register', { username: 'broke', password: 'nomoney1' });
-  const r = await api('POST', '/stocks/SGMA/buy', { shares: 500000 });
+  const r = await api('POST', '/stocks/SGMA/buy', { shares: 20000 });
   assert.equal(r.status, 400);
   assert.match(r.body.error, /Not enough aura/);
   assert.equal((await client()('POST', '/stocks/SGMA/buy', { shares: 1 })).status, 401);
@@ -150,4 +150,22 @@ test('a fresh position is not shown as a loss just because of the fee', async ()
   await api('POST', '/stocks/MEME/sell', { shares: 40 });
   const after = (await api('GET', '/portfolio')).body.holdings.find((x) => x.symbol === 'MEME');
   assert.ok(Math.abs(after.avgCost - h.avgCost) < 1e-3, 'selling keeps the average entry price');
+});
+
+test('buying by aura amount spends at most that much, and one trade is capped at 5% of the pool', async () => {
+  const api = client();
+  await api('POST', '/auth/register', { username: 'spender', password: 'secret123' });
+  const q = await api('GET', '/stocks/SGMA/quote?side=buy&aura=1000');
+  assert.equal(q.status, 200);
+  assert.ok(q.body.quote.aura <= 1000 && q.body.quote.aura > 999, `quote costs ${q.body.quote.aura}`);
+  const r = await api('POST', '/stocks/SGMA/buy', { aura: 1000 });
+  assert.equal(r.status, 200);
+  const me = (await api('GET', '/auth/me')).body.user;
+  assert.ok(START - me.aura <= 1000 && START - me.aura > 999);
+  assert.equal((await api('POST', '/stocks/SGMA/buy', { aura: -5 })).status, 400);
+
+  const { stock } = (await api('GET', '/stocks/SGMA')).body;
+  const tooBig = await api('POST', '/stocks/SGMA/buy', { shares: stock.maxTradeShares + 1 });
+  assert.equal(tooBig.status, 400);
+  assert.match(tooBig.body.error, /at most 5% of the pool/);
 });

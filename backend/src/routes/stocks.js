@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { transaction } from '../db.js';
 import { config } from '../config.js';
 import { requireAuth } from '../auth.js';
-import { quoteBuy, quoteSell, spotPrice, round, AmmError } from '../amm.js';
+import { quoteBuy, quoteSell, sharesForAura, spotPrice, round, AmmError } from '../amm.js';
 
 const RANGES = {
   '1h': '-1 hours',
@@ -76,8 +76,10 @@ export function stockRoutes(db) {
     const stock = findStock(req, res);
     if (!stock) return;
     const side = req.query.side;
-    const shares = parseShares(req.query.shares);
     if (side !== 'buy' && side !== 'sell') return res.status(400).json({ error: 'side must be buy or sell' });
+    const shares =
+      side === 'buy' && req.query.aura != null ? sharesFromAura(stock, req.query.aura) : parseShares(req.query.shares);
+    checkTradeSize(stock, shares);
     const q = side === 'buy' ? quoteBuy(stock, shares, config.tradeFee) : quoteSell(stock, shares, config.tradeFee);
     res.json({ quote: publicQuote(stock, q) });
   });
@@ -85,10 +87,11 @@ export function stockRoutes(db) {
   r.post('/:symbol/buy', requireAuth, (req, res) => {
     const stock = findStock(req, res);
     if (!stock) return;
-    const shares = parseShares(req.body?.shares);
-
     const result = transaction(db, () => {
       const fresh = getStock.get(stock.symbol); // re-read inside the transaction
+      // Buy either a number of shares, or as many shares as an aura amount pays for.
+      const shares = req.body?.aura != null ? sharesFromAura(fresh, req.body.aura) : parseShares(req.body?.shares);
+      checkTradeSize(fresh, shares);
       const q = quoteBuy(fresh, shares, config.tradeFee);
       const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(req.user.id);
       if (q.aura > aura) throw new AmmError(`Not enough aura: this costs ${round(q.aura, 2)}, you have ${round(aura, 2)}`);
@@ -118,6 +121,7 @@ export function stockRoutes(db) {
         .get(req.user.id, fresh.id);
       const owned = holding?.shares ?? 0;
       if (shares > owned + 1e-9) throw new AmmError(`You only own ${round(owned)} shares of ${fresh.symbol}`);
+      checkTradeSize(fresh, shares);
       const q = quoteSell(fresh, shares, config.tradeFee);
 
       db.prepare('UPDATE users SET aura = aura + ? WHERE id = ?').run(q.aura, req.user.id);
@@ -159,6 +163,26 @@ function applyTrade(db, userId, stock, q) {
   return { trade: publicQuote(stock, q), aura: round(aura, 2) };
 }
 
+function sharesFromAura(stock, raw) {
+  const aura = Number(raw);
+  if (!Number.isFinite(aura) || aura <= 0) throw new AmmError('aura must be a positive number');
+  const shares = sharesForAura(stock, aura, config.tradeFee);
+  if (!(shares > 0)) throw new AmmError('That is not enough aura for a single share');
+  return shares;
+}
+
+// One trade can move at most a set share of a pool, so nobody can moon a stock in one click.
+function checkTradeSize(stock, shares) {
+  const max = Math.floor(stock.share_reserve * config.maxTradeShare * 10_000) / 10_000;
+  if (shares > max) {
+    const err = new AmmError(
+      `One trade can move at most ${config.maxTradeShare * 100}% of the pool: ${round(max)} shares of ${stock.symbol}`,
+    );
+    err.maxShares = round(max);
+    throw err;
+  }
+}
+
 function parseShares(raw) {
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0) throw new AmmError('shares must be a positive number');
@@ -179,6 +203,7 @@ export function publicStock(s, referencePrice) {
     change24h: round(price - ref),
     changePercent24h: round(((price - ref) / ref) * 100, 2),
     sharesInPool: round(s.share_reserve),
+    maxTradeShares: Math.floor(s.share_reserve * config.maxTradeShare * 10_000) / 10_000,
     auraInPool: round(s.aura_reserve, 2),
   };
 }

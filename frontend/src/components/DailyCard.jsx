@@ -48,8 +48,8 @@ async function draw({ user, me, portfolio, trades, unlocked }) {
   for (let x = 0; x <= W; x += 48) (g.beginPath(), g.moveTo(x, 0), g.lineTo(x, H), g.stroke())
   for (let y = 0; y <= H; y += 48) (g.beginPath(), g.moveTo(0, y), g.lineTo(W, y), g.stroke())
 
-  const pnl = portfolio.netWorth - 1_000_000
-  const pnlPct = (pnl / 1_000_000) * 100
+  const pnl = portfolio.netWorth - portfolio.startingAura
+  const pnlPct = (pnl / portfolio.startingAura) * 100
   const rank = rankFor(me)
   const today = trades.filter((t) => isToday(t.created_at))
   const holdings = portfolio.holdings.map((h) => ({ ...h, pct: h.avgCost ? ((h.price - h.avgCost) / h.avgCost) * 100 : 0 }))

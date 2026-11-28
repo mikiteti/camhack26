@@ -69,7 +69,7 @@ export function LeaderboardPage() {
             <IconTrophy size={26} className="text-aura" /> Leaderboard
           </h1>
           <p className="mt-1 text-sm text-ink-300">
-            Who has the most aura, and who is gaining it fastest. Everyone starts with 1,000,000.
+            Who has the most aura, and who is gaining it fastest. Everyone starts with Â100,000.
           </p>
         </div>
         <label className="flex cursor-pointer select-none items-center gap-2 text-sm text-ink-300">

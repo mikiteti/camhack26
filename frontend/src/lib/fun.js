@@ -190,7 +190,7 @@ export function roastsAndToasts({ symbol, name, side, id }) {
 
 export const ACHIEVEMENTS = {
   first_trade: { label: "Baby's first trade", desc: 'Made your first trade', Icon: IconBabyCarriage },
-  whale: { label: 'Whale', desc: 'Spent Â100,000+ in one trade', Icon: IconFish },
+  whale: { label: 'Whale', desc: 'Spent Â25,000+ in one trade', Icon: IconFish },
   bought_top: { label: 'Bought the top', desc: 'Bought near the high, then it fell 10%', Icon: IconArrowBigUpLine },
   sold_bottom: { label: 'Sold the bottom', desc: 'Sold near the low, then it rose 10%', Icon: IconArrowBigDownLine },
   down_bad: { label: 'Down 90%, still holding', desc: 'A holding 90% below your average cost', Icon: IconMoodSad },

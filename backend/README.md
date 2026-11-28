@@ -1,6 +1,6 @@
 # Meme Exchange backend
 
-Express + SQLite API for the CamHack 2026 meme stock exchange. Currency is **aura points**; every new user starts with 1,000,000.
+Express + SQLite API for the CamHack 2026 meme stock exchange. Currency is **aura points**; every new user starts with 100,000 (`STARTING_AURA`).
 
 ## Run it
 
@@ -22,15 +22,15 @@ The database file lives in `backend/data/` locally and in dev compose, or in the
 ## How prices work (AMM)
 
 Each stock is a constant-product pool: `aura_reserve × share_reserve = k`, and `price = aura_reserve / share_reserve`.
-A stock is listed with 1,000,000 shares in its pool and `starting_price × 1,000,000` aura. Each seeded stock's starting price is its aura rating from 1 to 100 (see `src/seed.js`). Buying takes shares out and puts aura in, so the price rises; selling does the reverse. Bigger trades get worse average prices. A 0.1% fee stays in the pool. Every trade writes a row to `price_history`, ready for graphs.
+A stock is listed with 1,000,000 shares in its pool and `starting_price × 1,000,000` aura. Each seeded stock's starting price is its aura rating from 1 to 100 (see `src/seed.js`). Buying takes shares out and puts aura in, so the price rises; selling does the reverse. Bigger trades get worse average prices. A 0.1% fee stays in the pool. One trade can move at most 5% of a pool's shares (`MAX_TRADE_SHARE`), so nobody can moon a stock in one click. Every trade writes a row to `price_history`, ready for graphs.
 
 ## Backdated market history (simulation)
 
-`src/simulate.js` fills an empty market with a believable past. It creates 2,000 bot traders who join over the last 30 days (a few on launch day, then an S-shaped growth curve), each with the normal 1,000,000 starting aura, and has them make about 150,000 trades through the real AMM maths with backdated timestamps.
+`src/simulate.js` fills an empty market with a believable past. It creates 2,000 bot traders who join over the last 30 days (a few on launch day, then an S-shaped growth curve), each starting with 1,000,000 aura (the early crowd got a bigger welcome bonus than new players' 100,000), and has them make about 150,000 trades through the real AMM maths with backdated timestamps.
 
 - Every stock is relisted at 10-20% of its aura rating and climbs towards the rating along its own growth curve, with random-walk volatility, hype spikes, panic sells, two market-wide dips and a rally, busier UK evenings and weekends, whales, paper hands and people who drift off and leave their bags.
 - Prices end close to the aura rating (typically within 15%).
-- Pool sizes are chosen so the bots can afford the climb, which leaves each pool with roughly 2M to 25M aura. A real player's 1,000,000 aura buy moves a typical stock about 14%.
+- Pool sizes are chosen so the bots can afford the climb, which leaves each pool with roughly 8M to 20M aura; popular memes get deeper pools, but only gently, so penny stocks aren't fragile. A new player going all-in with 100,000 aura moves a typical stock about 1.4% and the shallowest about 2.5%.
 - Trades, holdings, price history, pools and balances all agree, because they come from the same trades. The script checks this at the end.
 - Bots are normal `users` rows with `is_bot = 1` and a random password nobody knows.
 
@@ -38,7 +38,7 @@ A stock is listed with 1,000,000 shares in its pool and `starting_price × 1,000
 # from backend/, against ./data/exchange.db (or DB_PATH)
 npm run simulate                    # needs a market with no trades yet
 npm run simulate -- --reset         # wipes trades, holdings, price history, reactions and bots first;
-                                    # real accounts stay but go back to 1,000,000 aura
+                                    # real accounts stay but go back to 100,000 aura
 npm run simulate -- --verify        # just check the existing data is consistent
 npm run simulate -- --bots 500 --days 14 --trades 40000 --seed 7
 
@@ -65,15 +65,15 @@ All responses are JSON. Send requests with `credentials: 'include'` from the fro
 
 | method | path | auth | notes |
 |---|---|---|---|
-| POST | `/api/auth/register` | | `{username, password}` → creates user with 1,000,000 aura and logs in |
+| POST | `/api/auth/register` | | `{username, password}` → creates user with 100,000 aura and logs in |
 | POST | `/api/auth/login` | | `{username, password}` |
 | POST | `/api/auth/logout` | | |
 | GET | `/api/auth/me` | ✓ | current user and aura |
 | GET | `/api/stocks` | | all stocks with price and 24h change |
 | GET | `/api/stocks/:symbol` | | one stock |
 | GET | `/api/stocks/:symbol/history?range=1h\|24h\|7d\|30d\|all` | | price points for graphs |
-| GET | `/api/stocks/:symbol/quote?side=buy&shares=10` | | preview a trade's cost |
-| POST | `/api/stocks/:symbol/buy` | ✓ | `{shares}` |
+| GET | `/api/stocks/:symbol/quote?side=buy&aura=1000` | | preview a trade (`aura` or `shares` for buys, `shares` for sells) |
+| POST | `/api/stocks/:symbol/buy` | ✓ | `{aura}` (spend this much) or `{shares}` |
 | POST | `/api/stocks/:symbol/sell` | ✓ | `{shares}` |
 | GET | `/api/portfolio` | ✓ | aura, holdings, profit, net worth |
 | GET | `/api/trades?limit=50` | ✓ | your recent trades |

@@ -272,7 +272,7 @@ export function socialRoutes(db) {
     const me = req.user.id;
     const ids = [me, ...friendIds(db, me)];
     const statsFor = db.prepare(`
-      SELECT u.id, u.username, u.aura,
+      SELECT u.id, u.username, u.aura, COALESCE(u.starting_aura, ${config.startingAura}) AS starting_aura,
         COALESCE((SELECT SUM(h.shares * s.aura_reserve / s.share_reserve)
                   FROM holdings h JOIN stocks s ON s.id = h.stock_id WHERE h.user_id = u.id), 0) AS holdings_value,
         (SELECT COUNT(*) FROM trades WHERE user_id = u.id AND side = 'buy')  AS buys,
@@ -287,8 +287,8 @@ export function socialRoutes(db) {
           username: u.username,
           isMe: u.id === me,
           netWorth: round(netWorth, 2),
-          pnl: round(netWorth - config.startingAura, 2),
-          pnlPercent: round(((netWorth - config.startingAura) / config.startingAura) * 100, 2),
+          pnl: round(netWorth - u.starting_aura, 2),
+          pnlPercent: round(((netWorth - u.starting_aura) / u.starting_aura) * 100, 2),
           buys: u.buys,
           sells: u.sells,
         };
@@ -341,7 +341,7 @@ function computeAchievements(db, userId) {
 
   if (trades.length) unlock('first_trade', trades[0].created_at, `$${trades[0].symbol}`);
 
-  const whale = trades.find((t) => t.aura_amount >= 100_000);
+  const whale = trades.find((t) => t.aura_amount >= 25_000);
   if (whale) unlock('whale', whale.created_at, `$${whale.symbol}`);
 
   // Bought the top / sold the bottom: an extreme price within a day either side, then a 10% move against you.

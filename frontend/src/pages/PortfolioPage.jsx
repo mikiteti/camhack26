@@ -23,8 +23,6 @@ import { NetWorthChart } from '../components/NetWorthChart.jsx'
 import { EMPTY, LOW_AURA, lowAuraQuip, pnlQuip, rankFor } from '../lib/fun.js'
 import { Button, Card, Change, MemeAvatar, MemeTag, Quip, RankBadge, SectionTitle, Skeleton, textFor } from '../components/ui.jsx'
 
-const STARTING_AURA = 1_000_000
-
 const SORTS = [
   { id: 'value', label: 'Value', fn: (a, b) => b.value - a.value },
   { id: 'gain', label: 'Top gains', fn: (a, b) => b.profit - a.profit },
@@ -138,7 +136,7 @@ function PortfolioView({ own = false, username, isBot = false, p, trades, achiev
   const totalProfit = holdings.reduce((sum, h) => sum + h.profit, 0)
   const totalCost = holdings.reduce((sum, h) => sum + h.avgCost * h.shares, 0)
   const profitPct = totalCost ? (totalProfit / totalCost) * 100 : 0
-  const pnl = p ? p.netWorth - STARTING_AURA : 0
+  const pnl = p ? p.netWorth - p.startingAura : 0
   const best = holdings.length ? holdings.reduce((a, b) => (b.pct > a.pct ? b : a)) : null
   const worst = holdings.length ? holdings.reduce((a, b) => (b.pct < a.pct ? b : a)) : null
   const lowAura = p && p.aura < LOW_AURA
@@ -203,7 +201,7 @@ function PortfolioView({ own = false, username, isBot = false, p, trades, achiev
             <div className="mt-3 border-t border-ink-800 pt-3 text-xs text-ink-400">
               Net worth <span className="num font-medium text-ink-100">{fmtAura(p.netWorth)}</span>{' '}
               <span className={`num ${textFor(pnl)}`}>
-                {fmtSigned(pnl)} vs {fmtAura(STARTING_AURA)} start
+                {fmtSigned(pnl)} vs {fmtAura(p?.startingAura)} start
               </span>
             </div>
           )}

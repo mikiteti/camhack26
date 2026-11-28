@@ -57,7 +57,7 @@ const QUESTS = {
   react2: { title: "React to 2 friends' trades", target: 2, xp: 30 },
   message: { title: 'Roast or toast a friend', target: 1, xp: 20 },
   sell: { title: 'Sell some shares', target: 1, xp: 25 },
-  whale: { title: 'Spend 10,000+ aura in one buy', target: 1, xp: 50 },
+  whale: { title: 'Spend 5,000+ aura in one buy', target: 1, xp: 50 },
   diversify: { title: 'Hold 5 different memes', target: 5, xp: 40 },
 };
 const ROTATING = Object.keys(QUESTS).filter((id) => id !== 'quiz');
@@ -192,7 +192,7 @@ export function gameRoutes(db) {
     if (claim?.day === today()) throw new HttpError(409, 'Already claimed today. Come back tomorrow.');
     const streak = claim?.day === yesterday() ? claim.streak + 1 : 1;
     const xp = 25 + 5 * Math.min(streak - 1, 10);
-    const aura = 1000 * Math.min(streak, 7);
+    const aura = 250 * Math.min(streak, 7); // 0.25% of a starting balance a day, up to 1.75% on a week streak
     const before = profileOf(me, req.user.username);
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -217,7 +217,7 @@ export function gameRoutes(db) {
     react2: db.prepare("SELECT COUNT(*) AS n FROM reactions WHERE user_id = ? AND date(created_at) = date('now')"),
     message: db.prepare("SELECT COUNT(*) AS n FROM messages WHERE from_user_id = ? AND date(created_at) = date('now')"),
     sell: db.prepare("SELECT COUNT(*) AS n FROM trades WHERE user_id = ? AND side = 'sell' AND date(created_at) = date('now')"),
-    whale: db.prepare("SELECT COUNT(*) AS n FROM trades WHERE user_id = ? AND side = 'buy' AND aura_amount >= 10000 AND date(created_at) = date('now')"),
+    whale: db.prepare("SELECT COUNT(*) AS n FROM trades WHERE user_id = ? AND side = 'buy' AND aura_amount >= 5000 AND date(created_at) = date('now')"),
     diversify: db.prepare('SELECT COUNT(*) AS n FROM holdings WHERE user_id = ? AND shares > 0'),
   };
   const claimedQuest = db.prepare('SELECT 1 FROM quest_claims WHERE user_id = ? AND day = ? AND quest_id = ?');

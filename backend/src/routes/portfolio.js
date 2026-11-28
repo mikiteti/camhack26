@@ -81,7 +81,7 @@ export function portfolioRoutes(db) {
 
 // A user's aura, holdings and total value. Net worth counts holdings at what they'd actually sell for.
 export function portfolioOf(db, userId) {
-  const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(userId);
+  const { aura, starting_aura } = db.prepare(`SELECT aura, COALESCE(starting_aura, ${config.startingAura}) AS starting_aura FROM users WHERE id = ?`).get(userId);
   const rows = db
     .prepare(`
       SELECT h.shares, h.cost_basis, h.entry_basis, s.symbol, s.name, s.aura_reserve, s.share_reserve
@@ -110,6 +110,7 @@ export function portfolioOf(db, userId) {
   const holdingsValue = holdings.reduce((sum, h) => sum + h.sellValue, 0);
   return {
     aura: round(aura, 2),
+    startingAura: starting_aura,
     holdingsValue: round(holdingsValue, 2),
     netWorth: round(aura + holdingsValue, 2),
     holdings,

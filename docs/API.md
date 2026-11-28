@@ -18,7 +18,7 @@ Errors always look like `{ "error": "human readable message" }`.
 
 | Method | Path | Auth | What it does |
 |---|---|---|---|
-| POST | `/auth/register` | | Create an account (gets 1,000,000 aura) and log in |
+| POST | `/auth/register` | | Create an account (gets 100,000 aura) and log in |
 | POST | `/auth/login` | | Log in |
 | POST | `/auth/logout` | | Log out |
 | GET | `/auth/me` | 🔒 | Current user and aura balance |
@@ -64,7 +64,7 @@ Body: `{ "username": "doge", "password": "muchsecure" }`
 - Username: 3–20 letters, numbers or underscores, unique (case-insensitive).
 - Password: 6–72 characters (stored as a bcrypt hash).
 
-`201` → `{ "user": { "id": 1, "username": "doge", "aura": 1000000, "created_at": "..." } }` and sets the cookie.
+`201` → `{ "user": { "id": 1, "username": "doge", "aura": 100000, "created_at": "..." } }` and sets the cookie.
 `409` if the username is taken, `400` if invalid.
 
 ### `POST /auth/login`
@@ -87,7 +87,7 @@ Symbols are case-insensitive (`wifi` = `WIFI`). There are 63 seeded stocks (Wifi
   "description": "Tracks whether the wifi works when you actually need it.",
   "price": 35, "startingPrice": 35,
   "change24h": 0, "changePercent24h": 0,
-  "sharesInPool": 1000000, "auraInPool": 35000000
+  "sharesInPool": 1000000, "maxTradeShares": 50000, "auraInPool": 35000000
 } ] }
 ```
 
@@ -101,8 +101,9 @@ Symbols are case-insensitive (`wifi` = `WIFI`). There are 63 seeded stocks (Wifi
   "points": [ { "price": 35, "time": "2026-11-28T12:00:00.000Z" }, ... ] }
 ```
 
-### `GET /stocks/:symbol/quote?side=buy&shares=10`
+### `GET /stocks/:symbol/quote?side=buy&shares=10` · `?side=buy&aura=1000`
 Shows what a trade would cost (buy) or pay out (sell) right now, without doing it. `side` is `buy` or `sell`.
+For a buy you can give `aura` instead of `shares`: the quote is for the most shares that much aura buys, fee included.
 ```json
 { "quote": { "symbol": "WIFI", "side": "buy", "shares": 10, "aura": 353.5,
   "pricePerShare": 35.3504, "priceBefore": 35, "priceAfter": 35.0007, "fee": 0.001 } }
@@ -111,9 +112,13 @@ Shows what a trade would cost (buy) or pay out (sell) right now, without doing i
 ## Trading 🔒
 
 ### `POST /stocks/:symbol/buy`
-Body: `{ "shares": 10 }` (positive, up to 4 decimal places).
-→ `{ "trade": { ...same shape as a quote }, "aura": 999646.5 }` (`aura` is your new balance).
+Body: `{ "aura": 1000 }` (spend up to that much aura; you get as many shares as it buys, fee included)
+or `{ "shares": 10 }` (positive, up to 4 decimal places).
+→ `{ "trade": { ...same shape as a quote }, "aura": 99000.1 }` (`aura` is your new balance).
 `400` if you can't afford it.
+
+**Trade size limit:** one buy or sell can move at most 5% of a pool's shares (`maxTradeShares` on the stock,
+`MAX_TRADE_SHARE` in config). Bigger trades get a `400`; split them up.
 
 ### `POST /stocks/:symbol/sell`
 Body: `{ "shares": 10 }` → same response shape. `400` if you don't own that many.
@@ -207,7 +212,7 @@ Badges worked out from activity (nothing extra is stored). Leave out `user` for 
   { "id": "whale", "unlocked": true, "unlockedAt": "2026-11-28T13:00:00Z", "detail": "$WIFI" },
   { "id": "bought_top", "unlocked": false, "unlockedAt": null, "detail": null } ] }
 ```
-Ids: `first_trade` (any trade), `whale` (one trade of 100,000+ aura), `bought_top` (bought within 3% of the day's high, then it fell 10%), `sold_bottom` (sold within 3% of the low, then it rose 10%), `down_bad` (holding 90% below your average cost), `paper_hands` (sold within 5 minutes of buying), `diamond_hands` (a holding untouched for a day), `night_owl` (traded 3–4am UTC), `grim_reaper` (gave 5 RIP reactions), `social_butterfly` (3+ friends).
+Ids: `first_trade` (any trade), `whale` (one trade of 25,000+ aura), `bought_top` (bought within 3% of the day's high, then it fell 10%), `sold_bottom` (sold within 3% of the low, then it rose 10%), `down_bad` (holding 90% below your average cost), `paper_hands` (sold within 5 minutes of buying), `diamond_hands` (a holding untouched for a day), `night_owl` (traded 3–4am UTC), `grim_reaper` (gave 5 RIP reactions), `social_butterfly` (3+ friends).
 
 ## Game 🔒
 
@@ -244,11 +249,11 @@ Your alignment is the value-weighted average trendiness of what you hold; **age 
 
 ### `POST /game/daily`
 Once per UTC day (`409` after that). The streak grows if you claimed yesterday, otherwise it restarts at 1.
-Reward: `25 + 5·(streak−1)` XP (capped at +50) and `1,000 · streak` aura (capped at 7,000).
-→ `{ "reward": { "streak": 3, "xp": 35, "aura": 3000 }, "aura": 1003000, "profile": {...}, "leveledUp": false }`
+Reward: `25 + 5·(streak−1)` XP (capped at +50) and `250 · streak` aura (capped at 1,750).
+→ `{ "reward": { "streak": 3, "xp": 35, "aura": 750 }, "aura": 100750, "profile": {...}, "leveledUp": false }`
 
 ### `GET /game/quests` · `POST /game/quests/:id/claim`
-Three quests a day: the Brainrot Test plus two picked by the date from: make 3 trades, buy a meme under 10 aura, react to 2 friends' trades, message a friend, sell some shares, spend 10,000+ aura in one buy, hold 5 different memes. Progress counts today's activity.
+Three quests a day: the Brainrot Test plus two picked by the date from: make 3 trades, buy a meme under 10 aura, react to 2 friends' trades, message a friend, sell some shares, spend 5,000+ aura in one buy, hold 5 different memes. Progress counts today's activity.
 → `{ "day": "2026-11-28", "quests": [ { "id": "quiz", "title": "Take the Brainrot Test", "target": 1, "progress": 1, "xp": 30, "done": true, "claimed": false } ] }`
 Claiming returns `{ quests, xpEarned, profile, leveledUp }`; `400` if not done, `409` if already claimed.
 
@@ -306,7 +311,7 @@ Net worth over time for charts, `range` = `1h`, `24h`, `7d`, `30d` or `all` (sin
 what they would have sold for at each moment, so the last point is today's net worth and the first-to-last
 change matches the leaderboard's `change24h` / `change7d`.
 ```json
-{ "username": "alice", "range": "24h", "points": [ { "time": "2026-11-27T15:00:00.000Z", "value": 1000000 } ] }
+{ "username": "alice", "range": "24h", "points": [ { "time": "2026-11-27T15:00:00.000Z", "value": 100000 } ] }
 ```
 
 ### `GET /health`

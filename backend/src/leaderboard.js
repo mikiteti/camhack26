@@ -24,7 +24,7 @@ export const SORTS = {
 };
 
 export function leaderboardStats(db) {
-  const users = db.prepare('SELECT id, username, aura, is_bot, created_at FROM users').all();
+  const users = db.prepare(`SELECT id, username, aura, COALESCE(starting_aura, ${config.startingAura}) AS starting_aura, is_bot, created_at FROM users`).all();
   const stocks = db.prepare('SELECT id, symbol, starting_price, aura_reserve, share_reserve FROM stocks').all();
   const stockById = new Map(stocks.map((s) => [s.id, s]));
   const symbolOf = new Map(stocks.map((s) => [s.id, s.symbol]));
@@ -101,7 +101,7 @@ export function leaderboardStats(db) {
       change24hPct: round(d.pct, 2),
       change7d: round(w.abs, 2),
       change7dPct: round(w.pct, 2),
-      returnPct: round(((netWorth - config.startingAura) / config.startingAura) * 100, 2),
+      returnPct: round(((netWorth - u.starting_aura) / u.starting_aura) * 100, 2),
       trades: e.trades,
       volume: round(e.volume, 2),
       positions: e.holdings.length,
@@ -129,7 +129,7 @@ function worthAt(db, byUser, stocks, since, delta) {
   const out = new Map();
   for (const [id, e] of byUser) {
     if (e.u.created_at > since) {
-      out.set(id, config.startingAura);
+      out.set(id, e.u.starting_aura);
       continue;
     }
     const d = delta.get(id);
