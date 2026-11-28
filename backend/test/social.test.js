@@ -214,3 +214,40 @@ test('chat: conversation list, timeline with reactions, and per-conversation rea
   assert.equal((await ben('GET', '/social/inbox')).body.unread, 0);
   assert.equal((await ben('GET', '/messages/thread?with=nobody_here')).status, 404);
 });
+
+test('profile: edit username, display name and bio; change password', async () => {
+  const pat = await user('prof_pat');
+  await user('prof_taken');
+  assert.equal((await client()('PATCH', '/auth/me', { bio: 'x' })).status, 401);
+
+  const ok = await pat('PATCH', '/auth/me', { displayName: '  Pat   the Trader ', bio: 'Buys high,\n sells low' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.user.displayName, 'Pat the Trader');
+  assert.equal(ok.body.user.bio, 'Buys high, sells low');
+  assert.equal(ok.body.user.username, 'prof_pat');
+
+  assert.equal((await pat('PATCH', '/auth/me', { displayName: 'x'.repeat(31) })).status, 400);
+  assert.equal((await pat('PATCH', '/auth/me', { bio: 'x'.repeat(161) })).status, 400);
+  assert.equal((await pat('PATCH', '/auth/me', { username: 'no spaces' })).status, 400);
+  assert.equal((await pat('PATCH', '/auth/me', { username: 'PROF_TAKEN' })).status, 409);
+
+  const renamed = await pat('PATCH', '/auth/me', { username: 'prof_patty', bio: '' });
+  assert.equal(renamed.body.user.username, 'prof_patty');
+  assert.equal(renamed.body.user.bio, null);
+  assert.equal(renamed.body.user.displayName, 'Pat the Trader'); // untouched
+  const pub = await client()('GET', '/users/prof_patty');
+  assert.equal(pub.body.user.displayName, 'Pat the Trader');
+  assert.equal((await client()('GET', '/users/prof_pat')).status, 404);
+
+  // password: wrong current, too short, then success; other sessions are signed out
+  const otherDevice = client();
+  await otherDevice('POST', '/auth/login', { username: 'prof_patty', password: 'password1' });
+  assert.equal((await pat('POST', '/auth/password', { currentPassword: 'nope', newPassword: 'newpass1' })).status, 403);
+  assert.equal((await pat('POST', '/auth/password', { currentPassword: 'password1', newPassword: '123' })).status, 400);
+  assert.equal((await pat('POST', '/auth/password', { currentPassword: 'password1', newPassword: 'newpass1' })).status, 200);
+  assert.equal((await pat('GET', '/auth/me')).status, 200);
+  assert.equal((await otherDevice('GET', '/auth/me')).status, 401);
+  const relog = client();
+  assert.equal((await relog('POST', '/auth/login', { username: 'prof_patty', password: 'password1' })).status, 401);
+  assert.equal((await relog('POST', '/auth/login', { username: 'prof_patty', password: 'newpass1' })).status, 200);
+});

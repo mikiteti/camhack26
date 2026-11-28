@@ -64,7 +64,7 @@ export function portfolioRoutes(db) {
   });
 
   // Anyone's portfolio is public: stats, holdings and recent trades, like your own page.
-  const findUser = db.prepare('SELECT id, username, is_bot, created_at FROM users WHERE username = ?');
+  const findUser = db.prepare('SELECT id, username, display_name, bio, is_bot, created_at FROM users WHERE username = ?');
   const sideCounts = db.prepare(`
     SELECT SUM(side = 'buy') AS buys, SUM(side = 'sell') AS sells FROM trades WHERE user_id = ?`);
   r.get('/users/:username', (req, res) => {
@@ -76,7 +76,7 @@ export function portfolioRoutes(db) {
     const { id, ...row } = list.rows[i] ?? {};
     const counts = sideCounts.get(u.id);
     res.json({
-      user: { username: u.username, isBot: !!u.is_bot, isMe: u.id === req.user?.id, joinedAt: u.created_at },
+      user: { username: u.username, displayName: u.display_name, bio: u.bio, isBot: !!u.is_bot, isMe: u.id === req.user?.id, joinedAt: u.created_at },
       stats: { ...row, rank: i + 1, of: list.rows.length, buys: counts.buys ?? 0, sells: counts.sells ?? 0 },
       portfolio: portfolioOf(db, u.id),
       trades: tradesOf(db, u.id, 20),

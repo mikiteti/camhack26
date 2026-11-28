@@ -1,4 +1,4 @@
-import { IconBriefcase, IconChartLine, IconSparkles, IconTrophy, IconUsers } from '@tabler/icons-react'
+import { IconBriefcase, IconChartLine, IconLogout, IconSparkles, IconTrophy, IconUser, IconUsers } from '@tabler/icons-react'
 import { useFlash, useRoute, href } from '../lib/hooks.js'
 import { fmtAura } from '../lib/format.js'
 import { useStore } from '../lib/store.jsx'
@@ -13,7 +13,7 @@ function Logo() {
         alt=""
         width={1300}
         height={500}
-        className="h-auto w-[7.8rem] lg:w-[10.4rem]"
+        className="theme-logo h-auto w-[7.8rem] lg:w-[10.4rem]"
       />
     </a>
   )
@@ -93,22 +93,32 @@ export function Navbar() {
             <>
               <a href={href.portfolio} className="rounded-full"><AuraPill aura={aura} netWorth={portfolio?.netWorth} /></a>
               <div className="group relative">
-                <button className="grid size-9 cursor-pointer place-items-center rounded-full bg-ink-800 text-sm font-semibold uppercase ring-1 ring-ink-600">
+                <a
+                  href={href.profile}
+                  aria-label="Your profile"
+                  className={`grid size-9 cursor-pointer place-items-center rounded-full bg-ink-800 text-sm font-semibold uppercase ring-1 ${route.page === 'profile' ? 'ring-accent' : 'ring-ink-600'}`}
+                >
                   {user.username[0]}
-                </button>
+                </a>
                 <div className="invisible absolute right-0 top-full pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
                   <div className="w-56 rounded-xl bg-ink-800 p-1.5 ring-1 ring-ink-600">
                     <div className="space-y-1.5 px-3 py-2 text-xs text-ink-400">
                       <div>
-                        Signed in as <span className="font-medium text-ink-100">@{user.username}</span>
+                        Signed in as <span className="font-medium text-ink-100">{user.displayName || `@${user.username}`}</span>
                       </div>
                       <RankBadge rank={rankFor(me)} />
                     </div>
+                    <a
+                      href={href.profile}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-ink-300 hover:bg-ink-700 hover:text-ink-100"
+                    >
+                      <IconUser size={16} /> Profile
+                    </a>
                     <button
                       onClick={logout}
-                      className="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-sm text-ink-300 hover:bg-ink-700 hover:text-ink-100"
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-ink-300 hover:bg-ink-700 hover:text-ink-100"
                     >
-                      Log out
+                      <IconLogout size={16} /> Log out
                     </button>
                   </div>
                 </div>

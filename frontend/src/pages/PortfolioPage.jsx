@@ -60,6 +60,8 @@ export function PortfolioPage() {
     <PortfolioView
       own
       username={user.username}
+      displayName={user.displayName}
+      bio={user.bio}
       p={p}
       trades={trades.data}
       achievements={achievements.data}
@@ -103,6 +105,8 @@ export function UserPage({ username }) {
   return (
     <PortfolioView
       username={d?.user.username ?? username}
+      displayName={d?.user.displayName}
+      bio={d?.user.bio}
       isBot={d?.user.isBot}
       p={d?.portfolio}
       trades={d?.trades}
@@ -118,7 +122,7 @@ export function UserPage({ username }) {
   )
 }
 
-function PortfolioView({ own = false, username, isBot = false, p, trades, achievements, rankStats, action, children }) {
+function PortfolioView({ own = false, username, displayName, bio, isBot = false, p, trades, achievements, rankStats, action, children }) {
   const { stocks } = useStore()
   const [sort, setSort] = useState('value')
   const histories = useHistories(p?.holdings.map((h) => h.symbol) ?? [])
@@ -147,15 +151,16 @@ function PortfolioView({ own = false, username, isBot = false, p, trades, achiev
       <header>
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight">
-            {own ? 'Your holdings' : `@${username}`}
+            {own ? 'Your holdings' : displayName || `@${username}`}
             {isBot && <IconRobot size={24} className="text-ink-400" aria-label="bot" />}
           </h1>
           <RankBadge rank={rankFor(rankStats)} />
         </div>
         <p className="mt-1 flex flex-wrap items-center gap-3 text-sm text-ink-400">
-          {p ? `${holdings.length} ${holdings.length === 1 ? 'meme' : 'memes'}${own ? ` · @${username}` : ''}` : 'Loading…'}
+          {p ? `${holdings.length} ${holdings.length === 1 ? 'meme' : 'memes'}${own || displayName ? ` · @${username}` : ''}` : 'Loading…'}
           {action}
         </p>
+        {bio && <p className="mt-2 max-w-2xl text-sm text-ink-300">{bio}</p>}
       </header>
 
       {/* 2. Liquid aura  ·  3. Holdings value */}

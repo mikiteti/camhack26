@@ -47,7 +47,7 @@ export function LeaderboardPage() {
   const [limit, setLimit] = useState(PAGE)
 
   const params = `sort=${sort}&order=${asc ? 'asc' : 'desc'}&bots=${bots ? 1 : 0}&limit=${limit}`
-  const lb = usePoll(() => api.leaderboard(params), 30000, [params, user?.id])
+  const lb = usePoll(() => api.leaderboard(params), 30000, [params, user?.id], { keepPrevious: true })
   const rows = lb.data?.leaderboard
   const me = lb.data?.me
 
@@ -111,7 +111,7 @@ export function LeaderboardPage() {
       {lb.error && !rows && <ErrorNote>Couldn’t load the leaderboard: {lb.error.message}</ErrorNote>}
 
       <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className={`overflow-x-auto transition-opacity ${lb.stale ? 'opacity-60' : ''}`}>
           <table className="w-full text-sm">
             <thead>
               <tr className="font-mono text-[10px] uppercase tracking-wider text-ink-400">
@@ -149,7 +149,7 @@ export function LeaderboardPage() {
         {rows && (
           <div className="flex items-center justify-between gap-3 border-t border-ink-800 px-4 py-3 text-xs text-ink-400 sm:px-5">
             <span>
-              Showing {rows.length} of {lb.data.total} traders{bots ? ' (bots included)' : ''}
+              Showing {rows.length} of {lb.data.total} traders{lb.data.bots ? ' (bots included)' : ''}
             </span>
             {rows.length < lb.data.total && limit < MAX && (
               <Button variant="secondary" className="px-4 py-1.5 text-xs" onClick={() => setLimit((l) => Math.min(l + PAGE, MAX))}>

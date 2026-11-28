@@ -31,6 +31,9 @@ export const api = {
   login: (username, password) => request('/auth/login', { method: 'POST', body: { username, password } }),
   logout: () => request('/auth/logout', { method: 'POST' }),
   me: () => request('/auth/me'),
+  updateProfile: (changes) => request('/auth/me', { method: 'PATCH', body: changes }),
+  changePassword: (currentPassword, newPassword) =>
+    request('/auth/password', { method: 'POST', body: { currentPassword, newPassword } }),
 
   // stocks
   stocks: () => request('/stocks'),

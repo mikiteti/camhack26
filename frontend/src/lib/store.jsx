@@ -150,6 +150,7 @@ export function StoreProvider({ children }) {
       setAura,
       login,
       logout,
+      updateUser: setUser,
       authModal,
       openAuth,
       closeAuth,

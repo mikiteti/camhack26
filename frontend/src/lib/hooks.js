@@ -2,27 +2,37 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 
 // Fetches `fn` now and every `intervalMs` (the backend has no push updates).
 // Pauses while the tab is hidden. `deps` re-trigger an immediate fetch.
-export function usePoll(fn, intervalMs, deps = []) {
+// `keepPrevious`: when deps change, keep showing the old data until the new data arrives
+// (no flash back to the loading state). Answers to requests made before the last deps
+// change are ignored, so fast toggling never shows an out-of-date result.
+export function usePoll(fn, intervalMs, deps = [], { keepPrevious = false } = {}) {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
+  const [stale, setStale] = useState(false)
   const fnRef = useRef(fn)
   fnRef.current = fn
+  const generation = useRef(0)
 
   const refresh = useCallback(async () => {
+    const gen = generation.current
     try {
       const result = await fnRef.current()
+      if (gen !== generation.current) return result
       setData(result)
       setError(null)
+      setStale(false)
       return result
     } catch (e) {
-      setError(e)
+      if (gen === generation.current) setError(e)
       return null
     }
   }, [])
 
   useEffect(() => {
     let cancelled = false
-    setData(null)
+    generation.current++
+    if (keepPrevious) setStale(true)
+    else setData(null)
     const tick = () => {
       if (!cancelled && document.visibilityState === 'visible') refresh()
     }
@@ -37,7 +47,7 @@ export function usePoll(fn, intervalMs, deps = []) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intervalMs, refresh, ...deps])
 
-  return { data, error, refresh, loading: data === null && error === null }
+  return { data, error, refresh, stale, loading: data === null && error === null }
 }
 
 // Minimal hash router: #/ , #/stock/WIFI , #/portfolio , #/leaderboard , #/friends
@@ -54,6 +64,7 @@ export function useRoute() {
   if (parts[0] === 'leaderboard') return { page: 'leaderboard' }
   if (parts[0] === 'user' && parts[1]) return { page: 'user', username: decodeURIComponent(parts[1]) }
   if (parts[0] === 'friends') return { page: 'friends' }
+  if (parts[0] === 'profile') return { page: 'profile' }
   return { page: 'market' }
 }
 
@@ -64,6 +75,7 @@ export const href = {
   leaderboard: '#/leaderboard',
   user: (username) => `#/user/${encodeURIComponent(username)}`,
   friends: '#/friends',
+  profile: '#/profile',
 }
 
 // Remembers the previous value of a number to flash green/red when it changes.

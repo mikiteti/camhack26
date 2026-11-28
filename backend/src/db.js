@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
   aura          REAL    NOT NULL DEFAULT 1000000 CHECK (aura >= 0),
   is_bot        INTEGER NOT NULL DEFAULT 0, -- 1 for simulated traders made by src/simulate.js
   starting_aura REAL,                       -- aura the account was given when it joined
+  display_name  TEXT,                       -- optional name shown on the profile (≤ 30 chars)
+  bio           TEXT,                       -- optional one-liner about the trader (≤ 160 chars)
   created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -123,6 +125,8 @@ function migrate(db) {
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!userCols.includes('is_bot')) db.exec('ALTER TABLE users ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0');
   if (!userCols.includes('starting_aura')) db.exec('ALTER TABLE users ADD COLUMN starting_aura REAL');
+  if (!userCols.includes('display_name')) db.exec('ALTER TABLE users ADD COLUMN display_name TEXT');
+  if (!userCols.includes('bio')) db.exec('ALTER TABLE users ADD COLUMN bio TEXT');
   // Accounts made before the column existed all started with the old default of 1,000,000.
   db.exec('UPDATE users SET starting_aura = 1000000 WHERE starting_aura IS NULL');
   markBots(db);

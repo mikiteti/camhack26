@@ -9,6 +9,7 @@ import { MarketPage } from './pages/MarketPage.jsx'
 import { PortfolioPage, UserPage } from './pages/PortfolioPage.jsx'
 import { SocialPage } from './components/social.jsx'
 import { StockPage } from './pages/StockPage.jsx'
+import { ProfilePage } from './pages/ProfilePage.jsx'
 
 function Shell() {
   const route = useRoute()
@@ -17,7 +18,7 @@ function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0)
     document.title =
-      route.page === 'stock' ? `${route.symbol} · ÂuraFarm` : route.page === 'portfolio' ? 'Portfolio · ÂuraFarm' : route.page === 'user' ? `@${route.username} · ÂuraFarm` : route.page === 'leaderboard' ? 'Leaderboard · ÂuraFarm' : route.page === 'friends' ? 'Friends · ÂuraFarm' : 'ÂuraFarm · Meme Exchange'
+      route.page === 'stock' ? `${route.symbol} · ÂuraFarm` : route.page === 'portfolio' ? 'Portfolio · ÂuraFarm' : route.page === 'user' ? `@${route.username} · ÂuraFarm` : route.page === 'leaderboard' ? 'Leaderboard · ÂuraFarm' : route.page === 'friends' ? 'Friends · ÂuraFarm' : route.page === 'profile' ? 'Profile · ÂuraFarm' : 'ÂuraFarm · Meme Exchange'
   }, [route.page, route.symbol, route.username])
 
   return (
@@ -35,6 +36,8 @@ function Shell() {
           <LeaderboardPage />
         ) : route.page === 'friends' ? (
           <SocialPage />
+        ) : route.page === 'profile' ? (
+          <ProfilePage />
         ) : (
           <MarketPage />
         )}

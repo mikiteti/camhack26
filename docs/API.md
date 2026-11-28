@@ -22,6 +22,8 @@ Errors always look like `{ "error": "human readable message" }`.
 | POST | `/auth/login` | | Log in |
 | POST | `/auth/logout` | | Log out |
 | GET | `/auth/me` | 🔒 | Current user and aura balance |
+| PATCH | `/auth/me` | 🔒 | Edit your profile (username, display name, bio) |
+| POST | `/auth/password` | 🔒 | Change your password |
 | GET | `/stocks` | | All stocks with current price and 24h change |
 | GET | `/stocks/:symbol` | | One stock |
 | GET | `/stocks/:symbol/history` | | Price points for graphs |
@@ -77,7 +79,17 @@ Body: `{ "username", "password" }` → `{ "user": {...} }` and sets the cookie. 
 Deletes the session and clears the cookie. → `{ "ok": true }`
 
 ### `GET /auth/me` 🔒
-→ `{ "user": { "id", "username", "aura", "created_at" } }`. Use this on page load to check if someone is logged in.
+→ `{ "user": { "id", "username", "displayName", "bio", "aura", "created_at" } }`. Use this on page load to check if someone is logged in. `displayName` and `bio` are `null` until set.
+
+### `PATCH /auth/me` 🔒
+Send only the fields you want to change: `{ "username"?: "new_name", "displayName"?: "Pat", "bio"?: "Buys high, sells low" }`.
+Username follows the sign-up rules (3-20 letters, numbers, `_`; 409 if taken). Display name is at most 30 characters, bio at most 160;
+whitespace is trimmed and an empty string or `null` clears them. → `{ "user": {...} }` like `GET /auth/me`.
+Both also appear on `GET /users/:username` under `user`.
+
+### `POST /auth/password` 🔒
+Body: `{ "currentPassword", "newPassword" }` (new one 6-72 characters). 403 if the current password is wrong.
+Signs out your other sessions; the one making the request stays logged in. → `{ "ok": true }`
 
 ## Stocks
 
