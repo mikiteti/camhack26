@@ -1,7 +1,7 @@
 // Components for the market (home) page: #7 tape + stats, #8 featured, #6 movers, #3 list.
-import { IconCaretDownFilled, IconCaretUpFilled, IconFlame, IconStar, IconStarFilled, IconTrendingDown, IconTrendingUp } from '@tabler/icons-react'
+import { IconCaretDownFilled, IconSearch, IconCaretUpFilled, IconFlame, IconStar, IconStarFilled, IconTrendingDown, IconTrendingUp } from '@tabler/icons-react'
 import { useState } from 'react'
-import { api } from '../lib/api.js'
+import { cachedHistory } from '../lib/api.js'
 import { fmtCompact, fmtPrice } from '../lib/format.js'
 import { href, useFlash, usePoll } from '../lib/hooks.js'
 import { memeLook } from '../lib/memes.js'
@@ -16,7 +16,7 @@ export function TickerTape({ stocks }) {
     <div className="group relative overflow-hidden border-b border-ink-800 bg-ink-900/60">
       <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-ink-950 to-transparent" />
       <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-ink-950 to-transparent" />
-      <div className="flex w-max animate-tape group-hover:[animation-play-state:paused]">
+      <div className="flex w-max animate-tape group-hover:[animation-play-state:paused]" style={{ animationDuration: `${Math.max(80, stocks.length * 10)}s` }}>
         {items.map((s, i) => (
           <a
             key={`${s.symbol}-${i}`}
@@ -88,12 +88,12 @@ export function MemeOfTheDay({ stock, points }) {
       className="group relative block overflow-hidden rounded-card bg-ink-900 ring-1 ring-ink-700 transition hover:ring-ink-600"
     >
       <div className="absolute inset-0 grid-bg opacity-60" />
-      <div className="absolute -bottom-10 -right-8 leading-none opacity-[0.08] transition group-hover:scale-105 group-hover:opacity-[0.12]">
+      <div className="absolute -right-8 -top-8 leading-none opacity-[0.08] transition group-hover:scale-105 group-hover:opacity-[0.12]">
         <MemeIcon symbol={stock.symbol} size={220} stroke={1.25} />
       </div>
       <div className="relative flex h-full flex-col justify-between gap-8 p-6 sm:p-8">
         <div className="flex items-start justify-between gap-4">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-accent ring-1 ring-accent/30">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-signal/15 px-2.5 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-signal ring-1 ring-signal/35">
             <IconFlame size={13} stroke={2.2} /> Meme of the day
           </span>
           <Change pct={stock.changePercent24h} chip />
@@ -123,7 +123,13 @@ export function MemeOfTheDay({ stock, points }) {
 }
 
 
-export function FeaturedCarousel({ stocks, histories }) {
+const CAROUSEL_SIZE = 12
+
+export function FeaturedCarousel({ stocks }) {
+  const featured = stocks
+    ? [...stocks].sort((a, b) => Math.abs(b.changePercent24h) - Math.abs(a.changePercent24h) || b.price - a.price).slice(0, CAROUSEL_SIZE)
+    : null
+  const histories = useHistories(featured?.map((s) => s.symbol) ?? [])
   if (!stocks) {
     return (
       <div className="flex gap-3">
@@ -135,14 +141,14 @@ export function FeaturedCarousel({ stocks, histories }) {
   }
   return (
     <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 [scrollbar-width:none]">
-      {stocks.map((s) => {
+      {featured.map((s) => {
         const look = memeLook(s.symbol)
         return (
           <a
             key={s.symbol}
             href={href.stock(s.symbol)}
             className="group relative w-56 shrink-0 snap-start overflow-hidden rounded-card p-4 ring-1 ring-white/10 transition hover:-translate-y-0.5"
-            style={{ background: `linear-gradient(150deg, ${look.from}33, ${look.to}22 60%, var(--color-ink-900))` }}
+            style={{ background: `linear-gradient(150deg, color-mix(in srgb, ${look.from} 28%, var(--color-ink-900)), var(--color-ink-900) 70%)` }}
           >
             <div className="flex items-center justify-between">
               <MemeAvatar symbol={s.symbol} size="md" />
@@ -152,7 +158,7 @@ export function FeaturedCarousel({ stocks, histories }) {
             <div className="text-xs text-ink-400">${s.symbol}</div>
             <div className="mt-3 flex items-end justify-between">
               <span className="num text-lg font-semibold">{fmtPrice(s.price)}</span>
-              <Sparkline points={histories?.[s.symbol]} className="h-8 w-20" />
+              <Sparkline points={withNow(histories?.[s.symbol], s.price)} className="h-8 w-20" />
             </div>
           </a>
         )
@@ -164,7 +170,7 @@ export function FeaturedCarousel({ stocks, histories }) {
 // ---------- #6 Top movers ----------
 function MoversColumn({ stocks, icon: Icon, title, subtitle, list, tone, empty }) {
   return (
-    <Card className={`p-5 ${tone === 'up' ? 'bg-gradient-to-b from-up/[0.07] to-transparent' : 'bg-gradient-to-b from-down/[0.07] to-transparent'}`}>
+    <Card className={`p-5 ${tone === 'up' ? 'bg-gradient-to-b from-brand-deep/25 to-transparent' : 'bg-gradient-to-b from-down-deep/45 to-transparent'}`}>
       <div className="flex items-baseline justify-between">
         <h3 className="flex items-center gap-2 font-semibold"><Icon size={18} className={tone === 'up' ? 'text-up' : 'text-down'} />{title}</h3>
         <span className="text-xs text-ink-400">{subtitle}</span>
@@ -228,24 +234,20 @@ const TABS = [
   { id: 'hodl', label: 'Hodl list', icon: IconStarFilled },
 ]
 
-export function useHistories(stocks, range = '24h') {
-  const symbols = stocks?.map((s) => s.symbol).join(',') ?? ''
-  return usePoll(
+// Price histories for just the given symbols (whatever is on screen), refreshed every 15 s.
+// Goes through the shared cache, so overlapping sections don't double-fetch.
+export function useHistories(symbols, range = '24h') {
+  const key = symbols.join(',')
+  const { data } = usePoll(
     async () => {
-      if (!stocks?.length) return {}
-      const entries = await Promise.all(
-        stocks.map((s) =>
-          api.history(s.symbol, range).then(
-            (d) => [s.symbol, d.points],
-            () => [s.symbol, []],
-          ),
-        ),
-      )
+      if (!symbols.length) return {}
+      const entries = await Promise.all(symbols.map(async (sym) => [sym, await cachedHistory(sym, range)]))
       return Object.fromEntries(entries)
     },
     15000,
-    [symbols, range],
+    [key, range],
   )
+  return data
 }
 
 function Row({ s, points, starred, onStar }) {
@@ -300,8 +302,12 @@ function Row({ s, points, starred, onStar }) {
   )
 }
 
-export function MarketList({ stocks, histories }) {
+const PAGE_SIZE = 15
+
+export function MarketList({ stocks }) {
   const [tab, setTab] = useState('all')
+  const [query, setQuery] = useState('')
+  const [shown, setShown] = useState(PAGE_SIZE)
   const [hodl, setHodl] = useState(readHodl)
 
   const toggleStar = (symbol) => {
@@ -323,15 +329,25 @@ export function MarketList({ stocks, histories }) {
   if (tab === 'cheap') rows = rows.sort((a, b) => a.price - b.price)
   if (tab === 'hodl') rows = rows.filter((s) => hodl.has(s.symbol))
   if (tab === 'all') rows = rows.sort((a, b) => a.symbol.localeCompare(b.symbol))
+  const q = query.trim().toLowerCase()
+  if (q) rows = rows.filter((s) => s.symbol.toLowerCase().includes(q) || s.name.toLowerCase().includes(q))
+  const total = rows.length
+  rows = rows.slice(0, shown)
+  const histories = useHistories(rows.map((s) => s.symbol))
+  const changeTab = (id) => {
+    setTab(id)
+    setShown(PAGE_SIZE)
+  }
 
   return (
     <section>
-      <SectionTitle>All memes</SectionTitle>
-      <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0 [scrollbar-width:none]">
+      <SectionTitle aside={stocks && <span className="text-sm text-ink-400">{stocks.length} listed</span>}>All memes</SectionTitle>
+      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0 [scrollbar-width:none]">
         {TABS.map((t) => (
           <button
             key={t.id}
-            onClick={() => setTab(t.id)}
+            onClick={() => changeTab(t.id)}
             className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm transition ${
               tab === t.id ? 'bg-ink-100 font-medium text-ink-950' : 'bg-ink-800 text-ink-300 ring-1 ring-ink-700 hover:text-ink-100'
             }`}
@@ -340,6 +356,20 @@ export function MarketList({ stocks, histories }) {
             {t.label}
           </button>
         ))}
+      </div>
+      <label className="relative block sm:w-64">
+        <IconSearch size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+        <input
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setShown(PAGE_SIZE)
+          }}
+          placeholder="Search memes"
+          aria-label="Search memes"
+          className="w-full rounded-full bg-ink-800 py-2 pl-9 pr-4 text-sm ring-1 ring-ink-700 outline-none placeholder:text-ink-400 focus:ring-2 focus:ring-accent"
+        />
+      </label>
       </div>
       <Card className="overflow-hidden">
         <table className="w-full text-sm">
@@ -368,12 +398,26 @@ export function MarketList({ stocks, histories }) {
             {stocks && rows.length === 0 && (
               <tr className="border-t border-ink-800">
                 <td colSpan={6} className="px-5 py-10 text-center text-sm text-ink-400">
-                  Your Hodl list is empty. Tap <IconStar size={14} className="inline -mt-0.5" /> next to a meme to add it.
+                  {q ? (
+                    <>No memes match “{query.trim()}”.</>
+                  ) : (
+                    <>Your Hodl list is empty. Tap <IconStar size={14} className="inline -mt-0.5" /> next to a meme to add it.</>
+                  )}
                 </td>
               </tr>
             )}
           </tbody>
         </table>
+        {total > rows.length && (
+          <div className="border-t border-ink-800 p-3 text-center">
+            <button
+              onClick={() => setShown((n) => n + PAGE_SIZE)}
+              className="cursor-pointer rounded-full bg-ink-800 px-4 py-2 text-sm font-medium ring-1 ring-ink-600 transition hover:bg-ink-700"
+            >
+              Show more <span className="text-ink-400">({total - rows.length} left)</span>
+            </button>
+          </div>
+        )}
       </Card>
     </section>
   )

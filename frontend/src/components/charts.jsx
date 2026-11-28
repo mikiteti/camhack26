@@ -45,7 +45,8 @@ export function Sparkline({ points, className = 'h-9 w-24' }) {
   const id = useId()
   const W = 96
   const H = 36
-  if (!points || points.length < 2) {
+  // No trades yet (or a perfectly flat price): a dashed line, not a filled bar.
+  if (!points || points.length < 2 || points.every((p) => p.price === points[0].price)) {
     return (
       <svg viewBox={`0 0 ${W} ${H}`} className={className} aria-hidden>
         <line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke={FLAT} strokeWidth="1.5" strokeDasharray="3 3" />
@@ -136,7 +137,7 @@ export function PriceChart({ points, range, height = 320 }) {
 
           {gridYs.map((p) => (
             <g key={p}>
-              <line x1={pad.l} x2={width - pad.r} y1={model.y(p)} y2={model.y(p)} stroke="rgb(255 255 255 / 0.05)" />
+              <line x1={pad.l} x2={width - pad.r} y1={model.y(p)} y2={model.y(p)} stroke="rgb(149 186 149 / 0.08)" />
               <text x={width - pad.r + 8} y={model.y(p) + 4} className="num fill-ink-400 text-[10px]">
                 {fmtPrice(p)}
               </text>
@@ -167,7 +168,7 @@ export function PriceChart({ points, range, height = 320 }) {
                 x2={model.xy[hover][0]}
                 y1={pad.t}
                 y2={height - pad.b}
-                stroke="rgb(255 255 255 / 0.25)"
+                stroke="rgb(149 186 149 / 0.35)"
                 strokeDasharray="3 3"
               />
               <circle cx={model.xy[hover][0]} cy={model.xy[hover][1]} r="5" fill="var(--color-ink-950)" stroke={color} strokeWidth="2" />

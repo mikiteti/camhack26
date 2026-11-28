@@ -5,24 +5,39 @@
   --font-sans: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --color-ink-950: #07080b;
-  --color-ink-900: #0b0d12;
-  --color-ink-800: #12151c;
-  --color-ink-700: #1b1f29;
-  --color-ink-600: #2a3040;
-  --color-ink-400: #6b7385;
-  --color-ink-300: #9aa1b2;
-  --color-ink-100: #e7e9ee;
+  /*
+   * Two palettes:
+   *   Green (main):     #102227  #27534F  #458162  #95BA95
+   *   Red (secondary):  #000000  #78150D  #AC2418  #EA3323
+   * Green drives the whole interface; red is reserved for "down", "sell" and "hot".
+   */
 
-  --color-accent: #c6f432;
-  --color-accent-soft: #c6f43226;
-  --color-signal: #ff5c39;
+  /* Surfaces and text: a green-tinted neutral scale built around #102227 and #27534F. */
+  --color-ink-950: #0a171b; /* page background (a shade below #102227) */
+  --color-ink-900: #102227; /* cards: palette green 1 */
+  --color-ink-800: #15303a; /* inputs, hovers */
+  --color-ink-700: #1c3d42; /* hairline borders */
+  --color-ink-600: #27534f; /* strong borders: palette green 2 */
+  --color-ink-400: #6d8f86; /* muted text */
+  --color-ink-300: #a5bfb3; /* secondary text */
+  --color-ink-100: #eaf3ed; /* main text */
+
+  /* Brand: sage (palette green 4) for primary buttons, highlights and focus rings. */
+  --color-accent: #95ba95;
+  --color-accent-soft: #95ba9524;
+  --color-brand-deep: #458162; /* palette green 3: secondary fills */
+
+  /* "Hot" things (meme of the day, logo mark): palette red 4. */
+  --color-signal: #ea3323;
 
   /* Price direction: only ever used for up/down, never decoration. */
-  --color-up: #2fd67b;
-  --color-down: #ff4d5e;
+  --color-up: #6fd394; /* brighter than #458162 so it reads as text on dark green */
+  --color-down: #ea3323; /* palette red 4 */
+  --color-down-deep: #78150d; /* palette red 2: loss backgrounds */
+  --color-sell: #ac2418; /* palette red 3: sell button */
+
   /* The aura currency itself (balance pill, aura amounts). */
-  --color-aura: #b794ff;
+  --color-aura: #95ba95; /* palette green 4: the currency is the brand colour */
 
   --radius-card: 1.25rem;
 
@@ -40,12 +55,12 @@
 
   --animate-flash-up: flash-up 0.9s ease-out;
   @keyframes flash-up {
-    0% { background-color: rgb(47 214 123 / 0.35); }
+    0% { background-color: rgb(111 211 148 / 0.3); }
     100% { background-color: transparent; }
   }
   --animate-flash-down: flash-down 0.9s ease-out;
   @keyframes flash-down {
-    0% { background-color: rgb(255 77 94 / 0.35); }
+    0% { background-color: rgb(234 51 35 / 0.35); }
     100% { background-color: transparent; }
   }
 
@@ -92,7 +107,7 @@
 
 @utility grid-bg {
   background-image:
-    linear-gradient(to right, rgb(255 255 255 / 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(255 255 255 / 0.04) 1px, transparent 1px);
+    linear-gradient(to right, rgb(149 186 149 / 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(149 186 149 / 0.06) 1px, transparent 1px);
   background-size: 48px 48px;
 }

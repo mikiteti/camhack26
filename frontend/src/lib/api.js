@@ -43,6 +43,39 @@ export const api = {
   // portfolio
   portfolio: () => request('/portfolio'),
   trades: (limit = 20) => request(`/trades?limit=${limit}`),
+
+  // friends & social (see docs/API.md "Friends & social")
+  friends: () => request('/friends'),
+  addFriend: (username) => request('/friends/requests', { method: 'POST', body: { username } }),
+  acceptFriend: (requestId) => request(`/friends/requests/${requestId}/accept`, { method: 'POST' }),
+  declineFriend: (requestId) => request(`/friends/requests/${requestId}/decline`, { method: 'POST' }),
+  removeFriend: (userId) => request(`/friends/${userId}`, { method: 'DELETE' }),
+  friendFeed: (limit = 30) => request(`/friends/feed?limit=${limit}`),
+  react: (tradeId, reaction) => request(`/trades/${tradeId}/reactions`, { method: 'POST', body: { reaction } }),
+  unreact: (tradeId) => request(`/trades/${tradeId}/reactions`, { method: 'DELETE' }),
+  sendMessage: (to, body, tradeId) => request('/messages', { method: 'POST', body: { to, body, tradeId } }),
+  conversation: (username) => request(`/messages?with=${encodeURIComponent(username)}`),
+  inbox: (limit = 30) => request(`/social/inbox?limit=${limit}`),
+  markInboxRead: () => request('/social/inbox/read', { method: 'POST' }),
+}
+
+// Shared cache for price histories (used by sparklines). Several sections can ask for
+// the same stock at once; this makes sure it's fetched only once, and reused for `maxAgeMs`.
+const historyCache = new Map() // key -> { at, promise }
+
+export function cachedHistory(symbol, range = '24h', maxAgeMs = 10000) {
+  const key = `${symbol}:${range}`
+  const hit = historyCache.get(key)
+  if (hit && Date.now() - hit.at < maxAgeMs) return hit.promise
+  const promise = api.history(symbol, range).then(
+    (d) => d.points,
+    () => {
+      historyCache.delete(key) // don't cache failures
+      return []
+    },
+  )
+  historyCache.set(key, { at: Date.now(), promise })
+  return promise
 }
 
 // Same constant-product maths as backend/src/amm.js, used only for the MAX button:

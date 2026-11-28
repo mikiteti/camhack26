@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 
-const COLORS = ['#c6f432', '#2fd67b', '#b794ff', '#ff5c39', '#38bdf8', '#facc15']
+// Both palettes: greens for the party, a dash of red for heat.
+const COLORS = ['#95ba95', '#458162', '#c3dcc0', '#6fd394', '#ea3323', '#27534f']
 
 // One-shot burst. Remount it (change `key`) to fire again.
 export function Confetti({ count = 36, Icon }) {

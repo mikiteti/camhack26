@@ -11,7 +11,7 @@ function Logo() {
         <IconRocket size={18} stroke={2} className="text-accent" />
       </span>
       <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">
-        Meme<span className="text-accent">X</span>
+        Meme<span className="text-signal">X</span>
       </span>
     </a>
   )
@@ -34,11 +34,11 @@ function AuraPill({ aura, netWorth }) {
 }
 
 export function Navbar() {
-  const { user, aura, portfolio, openAuth, logout } = useStore()
+  const { user, aura, portfolio, unread, openAuth, logout } = useStore()
   const route = useRoute()
   const links = [
     { label: 'Market', to: href.market, active: route.page === 'market' || route.page === 'stock' },
-    { label: 'Portfolio', to: href.portfolio, active: route.page === 'portfolio' },
+    { label: 'Portfolio', to: href.portfolio, active: route.page === 'portfolio', badge: user ? unread : 0 },
   ]
 
   return (
@@ -51,11 +51,19 @@ export function Navbar() {
               <a
                 key={l.label}
                 href={l.to}
-                className={`rounded-full px-3 py-1.5 text-sm transition ${
+                className={`relative rounded-full px-3 py-1.5 text-sm transition ${
                   l.active ? 'bg-ink-800 text-ink-100' : 'text-ink-400 hover:text-ink-100'
                 }`}
               >
                 {l.label}
+                {l.badge > 0 && (
+                  <span
+                    className="num absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-signal px-1 text-[10px] font-semibold text-white"
+                    title={`${l.badge} new from friends`}
+                  >
+                    {l.badge > 9 ? '9+' : l.badge}
+                  </span>
+                )}
               </a>
             ))}
           </nav>
@@ -86,7 +94,7 @@ export function Navbar() {
             </>
           ) : (
             <>
-              <Button variant="ghost" className="hidden px-4 py-2 sm:inline-flex" onClick={() => openAuth('login')}>
+              <Button variant="ghost" className="px-4 py-2 max-sm:hidden" onClick={() => openAuth('login')}>
                 Log in
               </Button>
               <Button className="px-4 py-2" onClick={() => openAuth('register')}>

@@ -14,17 +14,14 @@ import { fmtAura } from '../lib/format.js'
 
 export function MarketPage() {
   const { stocks, stocksError, user, aura, openAuth } = useStore()
-  const { data: histories } = useHistories(stocks)
-
   // Meme of the day = today's biggest absolute mover (ties → highest price).
   const motd = stocks
     ? [...stocks].sort(
         (a, b) => Math.abs(b.changePercent24h) - Math.abs(a.changePercent24h) || b.price - a.price,
       )[0]
     : null
-  const withNowAll = histories && stocks
-    ? Object.fromEntries(stocks.map((s) => [s.symbol, withNow(histories[s.symbol], s.price)]))
-    : null
+  // Each section loads chart data only for the stocks it shows (see useHistories).
+  const motdHistory = useHistories(motd ? [motd.symbol] : [])
 
   return (
     <div className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6">
@@ -36,7 +33,7 @@ export function MarketPage() {
 
       {/* Hero row: meme of the day + intro */}
       <section className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
-        <MemeOfTheDay stock={motd} points={motd && withNowAll?.[motd.symbol]} />
+        <MemeOfTheDay stock={motd} points={motd && withNow(motdHistory?.[motd.symbol], motd.price)} />
         <div className="flex flex-col justify-between gap-6 rounded-card bg-ink-900 p-6 ring-1 ring-ink-700 sm:p-8">
           <div>
             <h1 className="text-3xl font-semibold leading-tight tracking-tight text-balance">
@@ -68,12 +65,12 @@ export function MarketPage() {
 
       <section>
         <SectionTitle>Trending memes</SectionTitle>
-        <FeaturedCarousel stocks={stocks} histories={withNowAll} />
+        <FeaturedCarousel stocks={stocks} />
       </section>
 
       <Movers stocks={stocks} />
 
-      <MarketList stocks={stocks} histories={histories} />
+      <MarketList stocks={stocks} />
     </div>
   )
 }

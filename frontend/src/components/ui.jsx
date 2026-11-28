@@ -5,9 +5,9 @@ import { memeLook } from '../lib/memes.js'
 
 const buttonVariants = {
   primary:
-    'bg-accent text-ink-950 hover:brightness-110 shadow-[0_0_0_1px_rgb(198_244_50/0.4),0_8px_30px_-8px_rgb(198_244_50/0.5)]',
-  buy: 'bg-up text-ink-950 hover:brightness-110 shadow-[0_8px_30px_-10px_rgb(47_214_123/0.7)]',
-  sell: 'bg-down text-white hover:brightness-110 shadow-[0_8px_30px_-10px_rgb(255_77_94/0.7)]',
+    'bg-accent text-ink-950 hover:brightness-110 shadow-[0_0_0_1px_rgb(149_186_149/0.45),0_8px_30px_-8px_rgb(149_186_149/0.45)]',
+  buy: 'bg-up text-ink-950 hover:brightness-110 shadow-[0_8px_30px_-10px_rgb(111_211_148/0.6)]',
+  sell: 'bg-sell text-white hover:bg-down shadow-[0_8px_30px_-10px_rgb(234_51_35/0.6)]',
   secondary: 'bg-ink-800 text-ink-100 ring-1 ring-ink-600 hover:bg-ink-700',
   ghost: 'text-ink-300 hover:text-ink-100 hover:bg-ink-800',
 }
@@ -15,7 +15,7 @@ const buttonVariants = {
 export function Button({ variant = 'primary', className = '', children, ...props }) {
   return (
     <button
-      className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none ${buttonVariants[variant]} ${className}`}
+      className={`inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none ${buttonVariants[variant]} ${className}`}
       {...props}
     >
       {children}

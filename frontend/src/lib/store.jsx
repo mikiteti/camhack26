@@ -15,6 +15,7 @@ const POLL_MS = 5000
 export function StoreProvider({ children }) {
   const [user, setUser] = useState(undefined) // undefined = still checking, null = logged out
   const [portfolio, setPortfolio] = useState(null)
+  const [unread, setUnread] = useState(0) // unread reactions + messages from friends
   const [authModal, setAuthModal] = useState(null) // null | 'login' | 'register'
   const latestRequest = useRef(0)
 
@@ -23,6 +24,16 @@ export function StoreProvider({ children }) {
   const clearSession = useCallback(() => {
     setUser(null)
     setPortfolio(null)
+    setUnread(0)
+  }, [])
+
+  const refreshUnread = useCallback(async () => {
+    try {
+      const { unread } = await api.inbox(1)
+      setUnread(unread)
+    } catch {
+      // ignore; the portfolio poll handles logged-out state
+    }
   }, [])
 
   // Fetch the portfolio and copy its aura onto the user, so both always match.
@@ -55,14 +66,20 @@ export function StoreProvider({ children }) {
   useEffect(() => {
     if (!userId) return
     refreshPortfolio()
-    const tick = () => document.visibilityState === 'visible' && refreshPortfolio()
+    refreshUnread()
+    let n = 0
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return
+      refreshPortfolio()
+      if (++n % 2 === 0) refreshUnread() // inbox every 10 s
+    }
     const id = setInterval(tick, POLL_MS)
     document.addEventListener('visibilitychange', tick)
     return () => {
       clearInterval(id)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [userId, refreshPortfolio])
+  }, [userId, refreshPortfolio, refreshUnread])
 
   const login = useCallback(async (mode, username, password) => {
     const { user } = mode === 'register' ? await api.register(username, password) : await api.login(username, password)
@@ -102,6 +119,9 @@ export function StoreProvider({ children }) {
       aura: portfolio?.aura ?? user?.aura ?? null,
       portfolio,
       refreshPortfolio,
+      unread,
+      setUnread,
+      refreshUnread,
       afterTrade,
       login,
       logout,
@@ -112,7 +132,7 @@ export function StoreProvider({ children }) {
       stocksError: stocksPoll.error,
       refreshStocks: stocksPoll.refresh,
     }),
-    [user, portfolio, refreshPortfolio, afterTrade, login, logout, authModal, openAuth, closeAuth, stocksPoll.data, stocksPoll.error, stocksPoll.refresh],
+    [user, portfolio, refreshPortfolio, unread, refreshUnread, afterTrade, login, logout, authModal, openAuth, closeAuth, stocksPoll.data, stocksPoll.error, stocksPoll.refresh],
   )
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
