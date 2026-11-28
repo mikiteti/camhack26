@@ -1,6 +1,7 @@
 // Small shared UI primitives. Keep styling here so pages stay readable.
 import { IconCaretDownFilled, IconCaretUpFilled } from '@tabler/icons-react'
 import { direction, fmtAura, fmtPct } from '../lib/format.js'
+import { memeArtwork, memePhoto } from '../lib/memeArtwork.js'
 import { memeLook } from '../lib/memes.js'
 
 const buttonVariants = {
@@ -78,18 +79,31 @@ export function DirIcon({ d, size = 12 }) {
   return <span className="inline-block size-1 rounded-full bg-current" aria-hidden />
 }
 
-// A stock's Tabler icon on its own (no tile), e.g. for the ticker tape.
+// Small artwork mark for the ticker tape.
 export function MemeIcon({ symbol, ...props }) {
+  const artwork = memeArtwork(symbol)
+  if (artwork) {
+    const { size = 16, className } = props
+    if (symbol === '67') {
+      return (
+        <span className={`flex shrink-0 items-center ${className ?? ''}`} aria-hidden>
+          {artwork.map((src) => <img key={src} src={src} alt="" width={size / 2} height={size / 2} />)}
+        </span>
+      )
+    }
+    return <img src={artwork[0]} alt="" width={size} height={size} className={`shrink-0 object-contain ${className ?? ''}`} decoding="async" />
+  }
   const { Icon } = memeLook(symbol)
   return <Icon aria-hidden {...props} />
 }
 
 export const textFor = (n) => dirText[direction(n)]
 
-// Icon tile in the meme's colour.
-// round: a circle instead of a rounded square, for pill-shaped containers.
+// Artwork tile in the meme's colour.
 export function MemeAvatar({ symbol, size = 'md', round = false }) {
   const look = memeLook(symbol)
+  const artwork = memeArtwork(symbol)
+  const photo = memePhoto(symbol)
   const sizes = {
     sm: 'size-8 rounded-lg',
     md: 'size-10 rounded-xl',
@@ -99,11 +113,34 @@ export function MemeAvatar({ symbol, size = 'md', round = false }) {
   const iconSizes = { sm: 18, md: 22, lg: 30, xl: 44 }
   return (
     <span
-      className={`grid shrink-0 place-items-center ring-1 ring-white/10 ${sizes[size]} ${round ? '!rounded-full' : ''}`}
+      className={`grid shrink-0 place-items-center overflow-hidden ring-1 ring-white/10 ${sizes[size]} ${round ? '!rounded-full' : ''}`}
       style={{ background: look.from }}
       aria-hidden
     >
-      <look.Icon size={round ? Math.round(iconSizes[size] * 0.8) : iconSizes[size]} stroke={2} className="text-white drop-shadow-[0_2px_4px_rgb(0_0_0/0.35)]" />
+      {photo ? (
+        <img src={photo} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+      ) : artwork ? (
+        <span className={`relative grid place-items-center ${round ? 'size-4/5' : 'size-full'} ${symbol === '67' ? 'grid-cols-2 gap-0.5 px-1' : ''}`}>
+          <img
+            src={artwork[0]}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className={symbol === '67' ? 'w-full object-contain' : 'size-3/4 object-contain'}
+          />
+          {artwork[1] && (
+            <img
+              src={artwork[1]}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className={symbol === '67' ? 'w-full object-contain' : 'absolute bottom-px right-px size-[43%] rounded-full bg-ink-950/85 p-px object-contain'}
+            />
+          )}
+        </span>
+      ) : (
+        <look.Icon size={round ? Math.round(iconSizes[size] * 0.8) : iconSizes[size]} stroke={2} className="text-white drop-shadow-[0_2px_4px_rgb(0_0_0/0.35)]" />
+      )}
     </span>
   )
 }

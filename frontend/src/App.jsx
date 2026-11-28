@@ -42,6 +42,7 @@ function Shell() {
       <footer className="border-t border-ink-800">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-ink-400 sm:flex-row sm:px-6">
           <span>ÂuraFarm · CamHack 2026</span>
+          <a href="/meme-artwork/credits.txt" className="hover:text-ink-100 hover:underline">Artwork credits</a>
           <span className="font-mono">Prices refresh every 5s</span>
         </div>
       </footer>

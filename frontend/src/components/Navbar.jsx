@@ -13,7 +13,7 @@ function Logo() {
         alt=""
         width={1300}
         height={500}
-        className="h-auto w-24 lg:w-32"
+        className="h-auto w-[7.8rem] lg:w-[10.4rem]"
       />
     </a>
   )
