@@ -175,7 +175,7 @@ function DailyCard({ game, setGame, setAura, refreshPortfolio }) {
             <div className="rounded-xl bg-ink-800/70 px-4 py-3 text-center text-sm ring-1 ring-ink-700">
               {reward ? (
                 <span>
-                  Claimed <span className="num font-semibold text-aura">+{reward.aura.toLocaleString("en-GB")} aura</span> and{' '}
+                  Claimed <span className="num font-semibold text-aura">+Â{reward.aura.toLocaleString("en-GB")}</span> and{' '}
                   <span className="num font-semibold text-meme-yellow">+{reward.xp} XP</span>
                 </span>
               ) : (
@@ -185,7 +185,7 @@ function DailyCard({ game, setGame, setAura, refreshPortfolio }) {
             </div>
           ) : (
             <Button className="w-full py-3" onClick={claim} disabled={busy}>
-              <IconGift size={18} /> Claim {nextAura.toLocaleString("en-GB")} aura + XP
+              <IconGift size={18} /> Claim Â{nextAura.toLocaleString("en-GB")} + XP
             </Button>
           )}
           {error && <p className="mt-2 text-xs text-down">{error}</p>}

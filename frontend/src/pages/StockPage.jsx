@@ -33,7 +33,7 @@ export function StockPage({ symbol }) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-24 text-center sm:px-6">
         <IconGhost size={64} stroke={1.5} className="mx-auto text-ink-400" />
-        <h1 className="mt-4 text-2xl font-semibold">Â{symbol} isn't listed</h1>
+        <h1 className="mt-4 text-2xl font-semibold">{symbol} isn't listed</h1>
         <p className="meme-text mt-1 italic">{EMPTY.notListed}</p>
         <a href={href.market} className="mt-4 inline-block text-accent hover:underline">
           <IconArrowLeft size={16} className="inline -mt-0.5" /> Back to the market
@@ -67,7 +67,7 @@ export function StockPage({ symbol }) {
               <MemeAvatar symbol={symbol} size="lg" />
               <div>
                 <div className="flex items-center gap-2 text-sm text-ink-400">
-                  <span className="font-semibold text-ink-300">Â{symbol}</span>
+                  <span className="font-semibold text-ink-300">{symbol}</span>
                   {stock && sinceListing !== 0 && (
                     <span className="rounded-full bg-ink-800 px-2 py-0.5 text-xs ring-1 ring-ink-700">
                       <Change pct={sinceListing} className="text-xs" /> since listing

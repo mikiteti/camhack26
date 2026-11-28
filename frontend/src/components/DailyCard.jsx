@@ -109,8 +109,8 @@ async function draw({ user, me, portfolio, trades, unlocked }) {
   const stats = [
     ['TRADES TODAY', String(today.length)],
     ['AURA LOST TO FEES', fmtAura(feesFrom(today))],
-    ['BEST', best ? `Â${best.symbol} ${fmtPct(best.pct)}` : '—'],
-    ['WORST', worst ? `Â${worst.symbol} ${fmtPct(worst.pct)}` : '—'],
+    ['BEST', best ? `${best.symbol} ${fmtPct(best.pct)}` : '—'],
+    ['WORST', worst ? `${worst.symbol} ${fmtPct(worst.pct)}` : '—'],
     ['BADGES', `${unlocked}/10`],
   ]
   const boxW = (W - 128 - 4 * 16) / 5

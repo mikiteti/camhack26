@@ -78,7 +78,7 @@ export function AuthModal() {
         <p className="mt-1.5 text-sm text-ink-300">
           {isRegister ? (
             <>
-              You’ll start with <span className="font-medium text-aura">1,000,000 aura</span>.
+              You’ll start with <span className="font-medium text-aura">Â1,000,000</span>.
             </>
           ) : (
             'Log in to trade and see your portfolio.'
