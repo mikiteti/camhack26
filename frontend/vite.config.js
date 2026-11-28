@@ -10,6 +10,8 @@ const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3000'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
+    // Allow tunnel/Live Share hostnames for teammates (dev server only).
+    allowedHosts: true,
     proxy: { '/api': BACKEND_URL },
     watch: process.env.VITE_USE_POLLING === 'true' ? { usePolling: true, interval: 300 } : undefined,
   },
