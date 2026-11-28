@@ -1,0 +1,23 @@
+# Local development: runs the backend straight from ./backend, no image build needed.
+#   docker compose -f docker-compose.dev.yml up
+# Code changes reload automatically (node --watch). If you add a package, run:
+#   docker compose -f docker-compose.dev.yml restart
+services:
+  backend:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install --no-audit --no-fund && npm run dev"
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      DB_PATH: /app/data/exchange.db
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      COOKIE_SECURE: "false"
+    volumes:
+      - ./backend:/app
+      # Keep the container's node_modules separate from your Mac's copy.
+      - backend-node-modules:/app/node_modules
+
+volumes:
+  backend-node-modules:

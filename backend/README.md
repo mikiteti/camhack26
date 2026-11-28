@@ -5,7 +5,11 @@ Express + SQLite API for the CamHack 2026 meme stock exchange. Currency is **aur
 ## Run it
 
 ```bash
-# with Docker (from the repo root)
+# development with Docker (from the repo root): code is mounted, no rebuilds,
+# and the server reloads by itself when you save a file
+docker compose -f docker-compose.dev.yml up
+
+# production-style build (from the repo root)
 docker compose up --build        # API on http://localhost:3000
 
 # or locally (Node 22.13+)
@@ -13,7 +17,7 @@ cd backend && npm install && npm run dev
 npm test                          # runs the API tests against an in-memory DB
 ```
 
-The database file lives in `backend/data/` locally, or in the `exchange-data` Docker volume. Seed stocks are added automatically on startup. Copy `.env.example` to see the settings.
+The database file lives in `backend/data/` locally and in dev compose, or in the `exchange-data` Docker volume. Seed stocks are added automatically on startup. Copy `.env.example` to see the settings.
 
 ## How prices work (AMM)
 
