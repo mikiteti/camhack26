@@ -7,7 +7,7 @@ const MOMENTS = {
   moon: {
     title: 'TO THE MOON',
     Icon: IconRocket,
-    backdrop: 'bg-[radial-gradient(circle_at_50%_60%,rgb(69_129_98/0.55),rgb(10_23_27/0.92)_70%)]',
+    backdrop: 'bg-ink-950/90',
     text: 'text-accent',
   },
   skill: {
@@ -19,7 +19,7 @@ const MOMENTS = {
   top: {
     title: 'you sold the top, legend',
     Icon: IconCrown,
-    backdrop: 'bg-[radial-gradient(circle_at_50%_50%,rgb(251_191_36/0.25),rgb(10_23_27/0.92)_70%)]',
+    backdrop: 'bg-ink-950/90',
     text: 'text-amber-300',
   },
 }

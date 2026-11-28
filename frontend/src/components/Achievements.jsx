@@ -48,7 +48,7 @@ export function AchievementGrid({ items, compact = false }) {
             key={a.id}
             title={meta.desc}
             className={`relative rounded-2xl p-3 text-center ring-1 transition ${
-              a.unlocked ? 'bg-gradient-to-b from-brand-deep/30 to-ink-900 ring-accent/30' : 'bg-ink-900 ring-ink-700'
+              a.unlocked ? 'bg-brand-deep/20 ring-accent/30' : 'bg-ink-900 ring-ink-700'
             }`}
           >
             {!a.unlocked && <IconLock size={12} className="absolute right-2 top-2 text-ink-600" />}

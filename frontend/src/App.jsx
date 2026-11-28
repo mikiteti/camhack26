@@ -8,8 +8,6 @@ import { LeaderboardPage } from './pages/LeaderboardPage.jsx'
 import { MarketPage } from './pages/MarketPage.jsx'
 import { PortfolioPage, UserPage } from './pages/PortfolioPage.jsx'
 import { SocialPage } from './components/social.jsx'
-import { GamePage } from './pages/GamePage.jsx'
-import { LevelUpOverlay } from './components/game.jsx'
 import { StockPage } from './pages/StockPage.jsx'
 
 function Shell() {
@@ -19,7 +17,7 @@ function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0)
     document.title =
-      route.page === 'stock' ? `${route.symbol} · ÂuraFarm` : route.page === 'portfolio' ? 'Portfolio · ÂuraFarm' : route.page === 'user' ? `@${route.username} · ÂuraFarm` : route.page === 'leaderboard' ? 'Leaderboard · ÂuraFarm' : route.page === 'friends' ? 'Friends · ÂuraFarm' : route.page === 'play' ? 'Play · ÂuraFarm' : 'ÂuraFarm · Meme Exchange'
+      route.page === 'stock' ? `${route.symbol} · ÂuraFarm` : route.page === 'portfolio' ? 'Portfolio · ÂuraFarm' : route.page === 'user' ? `@${route.username} · ÂuraFarm` : route.page === 'leaderboard' ? 'Leaderboard · ÂuraFarm' : route.page === 'friends' ? 'Friends · ÂuraFarm' : 'ÂuraFarm · Meme Exchange'
   }, [route.page, route.symbol, route.username])
 
   return (
@@ -37,8 +35,6 @@ function Shell() {
           <LeaderboardPage />
         ) : route.page === 'friends' ? (
           <SocialPage />
-        ) : route.page === 'play' ? (
-          <GamePage />
         ) : (
           <MarketPage />
         )}
@@ -50,7 +46,6 @@ function Shell() {
         </div>
       </footer>
       <AuthModal />
-      <LevelUpOverlay />
     </div>
   )
 }

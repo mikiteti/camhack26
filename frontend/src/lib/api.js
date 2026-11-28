@@ -71,6 +71,7 @@ export const api = {
   quests: () => request('/game/quests'),
   claimQuest: (id) => request(`/game/quests/${id}/claim`, { method: 'POST' }),
   gameLeaderboard: () => request('/game/leaderboard'),
+  memeAge: () => request('/game/age'),
 }
 
 // Shared cache for price histories (used by sparklines). Several sections can ask for

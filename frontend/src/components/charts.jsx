@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { fmtPrice } from '../lib/format.js'
 
 const UP = 'var(--color-up)'
@@ -42,7 +42,6 @@ function project(points, w, h, pad = { t: 0, r: 0, b: 0, l: 0 }) {
 const toPath = (xy) => xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('')
 
 export function Sparkline({ points, className = 'h-9 w-24' }) {
-  const id = useId()
   const W = 96
   const H = 36
   // No trades yet (or a perfectly flat price): a dashed line, not a filled bar.
@@ -58,13 +57,7 @@ export function Sparkline({ points, className = 'h-9 w-24' }) {
   const line = toPath(xy)
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className={className} preserveAspectRatio="none" aria-hidden>
-      <defs>
-        <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor={color} stopOpacity="0.3" />
-          <stop offset="1" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={`${line}L${xy.at(-1)[0]},${H}L${xy[0][0]},${H}Z`} fill={`url(#${id})`} />
+      <path d={`${line}L${xy.at(-1)[0]},${H}L${xy[0][0]},${H}Z`} fill={color} fillOpacity="0.12" />
       <path d={line} fill="none" stroke={color} strokeWidth="1.6" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
   )
@@ -89,7 +82,6 @@ const timeFmt = (range) =>
 
 // Big interactive chart (stock prices, net worth). Hover/touch shows a crosshair.
 export function PriceChart({ points, range, height = 320, format = fmtPrice, axisFormat = format }) {
-  const id = useId()
   const [wrapRef, width] = useWidth()
   const [hover, setHover] = useState(null)
   const pad = { t: 24, r: 64, b: 28, l: 8 }
@@ -128,12 +120,6 @@ export function PriceChart({ points, range, height = 320, format = fmtPrice, axi
           onMouseLeave={() => setHover(null)}
           onTouchEnd={() => setHover(null)}
         >
-          <defs>
-            <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0" stopColor={color} stopOpacity="0.28" />
-              <stop offset="1" stopColor={color} stopOpacity="0" />
-            </linearGradient>
-          </defs>
 
           {gridYs.map((p) => (
             <g key={p}>
@@ -146,7 +132,7 @@ export function PriceChart({ points, range, height = 320, format = fmtPrice, axi
 
           <path
             d={`${toPath(model.xy)}L${model.xy.at(-1)[0]},${height - pad.b}L${model.xy[0][0]},${height - pad.b}Z`}
-            fill={`url(#${id})`}
+            fill={color} fillOpacity="0.1"
           />
           <path d={toPath(model.xy)} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" />
 

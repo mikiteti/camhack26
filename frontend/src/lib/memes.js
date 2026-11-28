@@ -1,9 +1,9 @@
-// Visual identity for each meme stock: a Tabler icon plus a gradient.
+// Visual identity for each meme stock: a Tabler icon plus a colour (tiles use `from`, one solid colour).
 // The backend has no images, so the frontend owns this lookup (stocks come from backend/src/seed.js).
 // Symbols not listed here fall back to a generated look, so new stocks never break the UI.
 import * as I from '@tabler/icons-react'
 
-// Muted gradient from a single hue, so tiles sit calmly on the green theme
+// Muted colour from a single hue, so tiles sit calmly on the green theme
 // while each stock keeps its own recognisable colour.
 const hue = (h) => ({ from: `hsl(${h} 34% 46%)`, to: `hsl(${(h + 20) % 360} 40% 21%)` })
 

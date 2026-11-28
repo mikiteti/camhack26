@@ -34,7 +34,7 @@ export function UserAvatar({ username, size = 'md' }) {
   return (
     <span
       className={`grid shrink-0 place-items-center rounded-full font-semibold uppercase text-white ring-1 ring-white/10 ${cls}`}
-      style={{ background: `linear-gradient(135deg, hsl(${hue} 34% 46%), hsl(${hue + 20} 40% 22%))` }}
+      style={{ background: `hsl(${hue} 34% 40%)` }}
       aria-hidden
     >
       {username[0]}

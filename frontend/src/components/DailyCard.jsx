@@ -47,11 +47,6 @@ async function draw({ user, me, portfolio, trades, unlocked }) {
   g.lineWidth = 1
   for (let x = 0; x <= W; x += 48) (g.beginPath(), g.moveTo(x, 0), g.lineTo(x, H), g.stroke())
   for (let y = 0; y <= H; y += 48) (g.beginPath(), g.moveTo(0, y), g.lineTo(W, y), g.stroke())
-  const glow = g.createRadialGradient(W - 150, 80, 0, W - 150, 80, 520)
-  glow.addColorStop(0, 'rgba(69,129,98,0.45)')
-  glow.addColorStop(1, 'rgba(69,129,98,0)')
-  g.fillStyle = glow
-  g.fillRect(0, 0, W, H)
 
   const pnl = portfolio.netWorth - 1_000_000
   const pnlPct = (pnl / 1_000_000) * 100
@@ -99,10 +94,7 @@ async function draw({ user, me, portfolio, trades, unlocked }) {
   g.fillText(`${fmtSigned(pnl)} (${fmtPct(pnlPct)})`, 64, 452)
   g.font = `italic 500 28px ${sans}`
   const quip = `"${pnlQuip(pnlPct)}"`
-  const meme = g.createLinearGradient(64, 0, 64 + g.measureText(quip).width, 0)
-  meme.addColorStop(0, '#ffd23f')
-  meme.addColorStop(1, '#b18cff')
-  g.fillStyle = meme
+  g.fillStyle = '#ffd23f'
   g.fillText(quip, 64, 500)
 
   // stat boxes

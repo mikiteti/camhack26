@@ -86,7 +86,7 @@ export function MemeIcon({ symbol, ...props }) {
 
 export const textFor = (n) => dirText[direction(n)]
 
-// Emoji tile with the meme's gradient.
+// Icon tile in the meme's colour.
 export function MemeAvatar({ symbol, size = 'md' }) {
   const look = memeLook(symbol)
   const sizes = {
@@ -99,7 +99,7 @@ export function MemeAvatar({ symbol, size = 'md' }) {
   return (
     <span
       className={`grid shrink-0 place-items-center ring-1 ring-white/10 ${sizes[size]}`}
-      style={{ background: `linear-gradient(135deg, ${look.from}, ${look.to})` }}
+      style={{ background: look.from }}
       aria-hidden
     >
       <look.Icon size={iconSizes[size]} stroke={2} className="text-white drop-shadow-[0_2px_4px_rgb(0_0_0/0.35)]" />

@@ -17,9 +17,6 @@ export function StoreProvider({ children }) {
   const [portfolio, setPortfolio] = useState(null)
   const [unread, setUnread] = useState(0) // unread reactions + messages from friends
   const [board, setBoard] = useState(null) // you + friends with net worth and buy/sell counts (for rank titles)
-  const [game, setGameState] = useState(null) // XP, level, streak, best Brainrot score (/api/game/profile)
-  const [levelUp, setLevelUp] = useState(null) // level number to celebrate, or null
-  const lastLevel = useRef(null)
   const [authModal, setAuthModal] = useState(null) // null | 'login' | 'register'
   const latestRequest = useRef(0)
 
@@ -30,8 +27,6 @@ export function StoreProvider({ children }) {
     setPortfolio(null)
     setUnread(0)
     setBoard(null)
-    setGameState(null)
-    lastLevel.current = null
   }, [])
 
   const refreshBoard = useCallback(async () => {
@@ -42,25 +37,6 @@ export function StoreProvider({ children }) {
       // not fatal: ranks just don't show
     }
   }, [])
-
-  // Any new game profile goes through here, so a level-up is noticed wherever it came from
-  // (a trade, a quest, the daily reward, the Brainrot Test).
-  const setGame = useCallback((profile) => {
-    if (!profile) return
-    if (lastLevel.current != null && profile.level > lastLevel.current) setLevelUp(profile.level)
-    lastLevel.current = profile.level
-    setGameState(profile)
-  }, [])
-
-  const refreshGame = useCallback(async () => {
-    try {
-      const { profile } = await api.gameProfile()
-      setGame(profile)
-      return profile
-    } catch {
-      return null
-    }
-  }, [setGame])
 
   const refreshUnread = useCallback(async () => {
     try {
@@ -103,7 +79,6 @@ export function StoreProvider({ children }) {
     refreshPortfolio()
     refreshUnread()
     refreshBoard()
-    refreshGame()
     let n = 0
     const tick = () => {
       if (document.visibilityState !== 'visible') return
@@ -111,7 +86,6 @@ export function StoreProvider({ children }) {
       n++
       if (n % 2 === 0) refreshUnread() // inbox every 10 s
       if (n % 6 === 0) refreshBoard() // ranks every 30 s
-      if (n % 3 === 0) refreshGame() // XP every 15 s
     }
     const id = setInterval(tick, POLL_MS)
     document.addEventListener('visibilitychange', tick)
@@ -119,7 +93,7 @@ export function StoreProvider({ children }) {
       clearInterval(id)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [userId, refreshPortfolio, refreshUnread, refreshBoard, refreshGame])
+  }, [userId, refreshPortfolio, refreshUnread, refreshBoard])
 
   const login = useCallback(async (mode, username, password) => {
     const { user } = mode === 'register' ? await api.register(username, password) : await api.login(username, password)
@@ -144,10 +118,9 @@ export function StoreProvider({ children }) {
       setPortfolio((p) => (p ? { ...p, aura: res.aura } : p))
       refreshPortfolio()
       refreshBoard()
-      refreshGame() // trades earn XP
       stocksPoll.refresh()
     },
-    [refreshPortfolio, refreshBoard, refreshGame, stocksPoll.refresh],
+    [refreshPortfolio, refreshBoard, stocksPoll.refresh],
   )
 
   // Set the aura balance directly (e.g. after the daily reward pays out).
@@ -173,11 +146,6 @@ export function StoreProvider({ children }) {
       board,
       me: board?.find((b) => b.isMe) ?? null,
       refreshBoard,
-      game,
-      setGame,
-      refreshGame,
-      levelUp,
-      clearLevelUp: () => setLevelUp(null),
       afterTrade,
       setAura,
       login,
@@ -189,7 +157,7 @@ export function StoreProvider({ children }) {
       stocksError: stocksPoll.error,
       refreshStocks: stocksPoll.refresh,
     }),
-    [user, portfolio, refreshPortfolio, unread, refreshUnread, board, refreshBoard, game, setGame, refreshGame, levelUp, afterTrade, setAura, login, logout, authModal, openAuth, closeAuth, stocksPoll.data, stocksPoll.error, stocksPoll.refresh],
+    [user, portfolio, refreshPortfolio, unread, refreshUnread, board, refreshBoard, afterTrade, setAura, login, logout, authModal, openAuth, closeAuth, stocksPoll.data, stocksPoll.error, stocksPoll.refresh],
   )
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>

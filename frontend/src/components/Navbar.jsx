@@ -1,5 +1,4 @@
-import { IconBriefcase, IconChartLine, IconDeviceGamepad2, IconSparkles, IconTrophy, IconUsers } from '@tabler/icons-react'
-import { LevelChip } from './game.jsx'
+import { IconBriefcase, IconChartLine, IconSparkles, IconTrophy, IconUsers } from '@tabler/icons-react'
 import { useFlash, useRoute, href } from '../lib/hooks.js'
 import { fmtAura } from '../lib/format.js'
 import { useStore } from '../lib/store.jsx'
@@ -55,7 +54,6 @@ export function Navbar() {
     { label: 'Portfolio', Icon: IconBriefcase, to: href.portfolio, active: route.page === 'portfolio' },
     { label: 'Leaderboard', Icon: IconTrophy, to: href.leaderboard, active: route.page === 'leaderboard' },
     { label: 'Friends', Icon: IconUsers, to: href.friends, active: route.page === 'friends', badge: user ? unread : 0 },
-    { label: 'Play', Icon: IconDeviceGamepad2, to: href.play, active: route.page === 'play' },
   ]
 
   return (
@@ -93,7 +91,6 @@ export function Navbar() {
         <div className="flex items-center gap-2">
           {user === undefined ? null : user ? (
             <>
-              <LevelChip />
               <a href={href.portfolio} className="rounded-full"><AuraPill aura={aura} netWorth={portfolio?.netWorth} /></a>
               <div className="group relative">
                 <button className="grid size-9 cursor-pointer place-items-center rounded-full bg-ink-800 text-sm font-semibold uppercase ring-1 ring-ink-600">

@@ -132,12 +132,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Gradient text for funny phrases. */
+/* Funny phrases: one solid colour. */
 @utility meme-text {
-  background-image: linear-gradient(90deg, var(--color-meme-yellow), var(--color-meme-violet));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--color-meme-yellow);
 }
 
 /* Small pill for funny tags (rank titles, "Bagholder of the Month", board titles). */

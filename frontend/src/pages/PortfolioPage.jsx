@@ -3,6 +3,7 @@
 //   2. Liquid aura (spendable balance)
 //   3. Holdings value (with unrealised P&L and net worth)
 //   4. Diversity line (how the value is spread across stocks)
+//      + Meme Age (how on-trend your holdings are; just for fun)
 //   5. Your bought stocks (holding cards, sortable)
 //   6. Badges
 //   then recent trades at the bottom. Other people's portfolios (#/user/<name>) use the same view. Friends live on their own page (#/friends).
@@ -16,6 +17,7 @@ import { Sparkline, withNow } from '../components/charts.jsx'
 import { useHistories } from '../components/market.jsx'
 import { AchievementGrid } from '../components/Achievements.jsx'
 import { DiversityLine } from '../components/DiversityLine.jsx'
+import { MemeAgeCard } from '../components/MemeAge.jsx'
 import { DailyCard } from '../components/DailyCard.jsx'
 import { NetWorthChart } from '../components/NetWorthChart.jsx'
 import { EMPTY, LOW_AURA, lowAuraQuip, pnlQuip, rankFor } from '../lib/fun.js'
@@ -168,7 +170,6 @@ function PortfolioView({ own = false, username, isBot = false, p, trades, achiev
           }
           hint="Ready to spend"
           loading={!p}
-          glow={lowAura ? 'from-down-deep/40' : 'from-brand-deep/30'}
         >
           <div className={`num text-4xl font-semibold tracking-tight sm:text-5xl ${lowAura ? 'text-down' : 'text-aura'}`}>
             {p && fmtAura(p.aura)}
@@ -189,7 +190,6 @@ function PortfolioView({ own = false, username, isBot = false, p, trades, achiev
           }
           hint={holdings.length ? (own ? 'What you’d get if you sold everything now' : 'What selling everything now would pay') : 'Nothing held yet'}
           loading={!p}
-          glow={totalProfit < 0 ? 'from-down-deep/40' : 'from-brand-deep/30'}
         >
           <div className="num text-4xl font-semibold tracking-tight sm:text-5xl">{p && fmtAura(p.holdingsValue)}</div>
           {totalCost > 0 && (
@@ -230,6 +230,9 @@ function PortfolioView({ own = false, username, isBot = false, p, trades, achiev
           <DiversityLine holdings={holdings} />
         </Card>
       )}
+
+      {/* Meme Age add-on */}
+      {own && p && <MemeAgeCard refreshKey={p.aura} />}
 
       {/* 5. Your bought stocks */}
       <section>
@@ -345,10 +348,9 @@ function PortfolioView({ own = false, username, isBot = false, p, trades, achiev
   )
 }
 
-function BigStat({ label, hint, loading, glow, children }) {
+function BigStat({ label, hint, loading, children }) {
   return (
     <Card className="relative overflow-hidden p-5 sm:p-6">
-      <div className={`pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b ${glow} to-transparent`} />
       <div className="relative">
         <div className="flex items-baseline justify-between gap-3">
           <span className="font-mono text-[11px] uppercase tracking-wider text-ink-400">{label}</span>
@@ -370,9 +372,6 @@ function HoldingCard({ h, points, bagholder }) {
         up ? 'ring-up/25 hover:ring-up/50' : down ? 'ring-down/25 hover:ring-down/50' : 'ring-ink-700 hover:ring-ink-600'
       }`}
     >
-      <div
-        className={`pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b ${up ? 'from-brand-deep/25' : down ? 'from-down-deep/30' : 'from-ink-800/40'} to-transparent`}
-      />
       <div className="relative flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <MemeAvatar symbol={h.symbol} size="md" />

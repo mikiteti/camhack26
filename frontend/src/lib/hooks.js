@@ -40,7 +40,7 @@ export function usePoll(fn, intervalMs, deps = []) {
   return { data, error, refresh, loading: data === null && error === null }
 }
 
-// Minimal hash router: #/ , #/stock/WIFI , #/portfolio , #/leaderboard , #/friends , #/play
+// Minimal hash router: #/ , #/stock/WIFI , #/portfolio , #/leaderboard , #/friends
 function subscribe(cb) {
   window.addEventListener('hashchange', cb)
   return () => window.removeEventListener('hashchange', cb)
@@ -54,7 +54,6 @@ export function useRoute() {
   if (parts[0] === 'leaderboard') return { page: 'leaderboard' }
   if (parts[0] === 'user' && parts[1]) return { page: 'user', username: decodeURIComponent(parts[1]) }
   if (parts[0] === 'friends') return { page: 'friends' }
-  if (parts[0] === 'play') return { page: 'play' }
   return { page: 'market' }
 }
 
@@ -65,7 +64,6 @@ export const href = {
   leaderboard: '#/leaderboard',
   user: (username) => `#/user/${encodeURIComponent(username)}`,
   friends: '#/friends',
-  play: '#/play',
 }
 
 // Remembers the previous value of a number to flash green/red when it changes.

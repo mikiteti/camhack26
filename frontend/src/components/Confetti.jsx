@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 
-// Both palettes: greens for the party, a dash of red for heat.
-const COLORS = ['#95ba95', '#458162', '#c3dcc0', '#6fd394', '#ea3323', '#27534f']
+// One colour (no multicolour confetti).
+const COLORS = ['#95ba95']
 
 // One-shot burst. Remount it (change `key`) to fire again.
 export function Confetti({ count = 36, Icon }) {

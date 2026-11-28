@@ -27,8 +27,6 @@ export function TickerTape({ stocks }) {
 
   return (
     <div className="group relative overflow-hidden border-b border-ink-800 bg-ink-900/60">
-      <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-ink-950 to-transparent" />
-      <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-ink-950 to-transparent" />
       <div className="flex w-max animate-tape group-hover:[animation-play-state:paused]" style={{ animationDuration: `${seconds}s` }}>
         {items.map((item, i) =>
           item.type === 'news' ? (
@@ -179,7 +177,7 @@ export function FeaturedCarousel({ stocks }) {
             key={s.symbol}
             href={href.stock(s.symbol)}
             className="group relative w-56 shrink-0 snap-start overflow-hidden rounded-card p-4 ring-1 ring-white/10 transition hover:-translate-y-0.5"
-            style={{ background: `linear-gradient(150deg, color-mix(in srgb, ${look.from} 28%, var(--color-ink-900)), var(--color-ink-900) 70%)` }}
+            style={{ background: `color-mix(in srgb, ${look.from} 16%, var(--color-ink-900))` }}
           >
             <div className="flex items-center justify-between">
               <MemeAvatar symbol={s.symbol} size="md" />
@@ -201,7 +199,7 @@ export function FeaturedCarousel({ stocks }) {
 // ---------- #6 Top movers ----------
 function MoversColumn({ stocks, icon: Icon, title, subtitle, list, tone, empty }) {
   return (
-    <Card className={`p-5 ${tone === 'up' ? 'bg-gradient-to-b from-brand-deep/25 to-transparent' : 'bg-gradient-to-b from-down-deep/45 to-transparent'}`}>
+    <Card className={`p-5 ${tone === 'up' ? 'bg-brand-deep/10' : 'bg-down-deep/20'}`}>
       <div className="flex items-baseline justify-between">
         <h3 className="flex items-center gap-2 font-semibold"><Icon size={18} className={tone === 'up' ? 'text-up' : 'text-down'} />{title}</h3>
         <span className="text-xs text-ink-400">{subtitle}</span>
