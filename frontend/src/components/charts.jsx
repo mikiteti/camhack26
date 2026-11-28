@@ -86,13 +86,15 @@ const timeFmt = (range) =>
 
 const HOUR = 3_600_000
 
-// Plays a chart's whole history: the axes are fixed to the final ALL view from the first frame,
-// and the line is drawn from left to right. The tip glides along the line between data points
-// (it is interpolated every frame), so it never jumps when a new point comes in.
+// Plays a chart's whole history. The line always fills the chart's width: it starts on the first
+// hour, and the history is then squashed to the left as time runs (the visible span grows by the
+// same factor every frame, so it is a steady zoom-out). Everything moves continuously: the tip is
+// interpolated between data points, the price axis only ever widens, and the line's colour drifts
+// towards red while the price falls and back towards green while it rises.
 // `loadAll` returns all points; `onDone` runs at the end (e.g. switch the range to ALL).
-// Returns { playing, points, end, domain, start, stop }; `points` is what to draw right now.
+// Returns { playing, points, end, domain, color, start, stop }; `points` is what to draw right now.
 export function useTimelapse(loadAll, onDone, durationMs = 7000) {
-  const [frame, setFrame] = useState(null) // { points, end, domain } while playing
+  const [frame, setFrame] = useState(null) // { points, end, domain, color } while playing
   const raf = useRef(0)
   const run = useRef(0) // bumping this cancels whatever is playing
   const done = useRef(onDone)
@@ -107,7 +109,7 @@ export function useTimelapse(loadAll, onDone, durationMs = 7000) {
   const start = useCallback(async () => {
     const me = ++run.current
     cancelAnimationFrame(raf.current)
-    setFrame({ points: null, end: null, domain: null })
+    setFrame({ points: null, end: null, domain: null, color: null })
     let all
     try {
       all = await loadAll()
@@ -124,24 +126,49 @@ export function useTimelapse(loadAll, onDone, durationMs = 7000) {
     const ts = all.map((p) => new Date(p.time).getTime())
     const ps = all.map((p) => p.price)
     const t0 = ts[0]
-    const t1 = Math.max(ts.at(-1), t0 + 1)
-    const domain = { t0, t1, lo: Math.min(...ps), hi: Math.max(...ps) }
-    const begin = performance.now()
+    const total = Math.max(ts.at(-1) - t0, 1)
+    const first = Math.min(HOUR, total)
+    const hold = 0.1 // share of the time spent on the first hour before it starts moving
+    // price at time t, on the straight segments the chart draws
+    const priceAt = (t) => {
+      let i = 0
+      while (i < ts.length - 1 && ts[i + 1] <= t) i++
+      if (i >= ts.length - 1 || ts[i + 1] === ts[i]) return ps[i]
+      return ps[i] + (ps[i + 1] - ps[i]) * Math.max(0, (t - ts[i]) / (ts[i + 1] - ts[i]))
+    }
     let shown = 1 // points with ts <= the tip
+    let lo = ps[0]
+    let hi = ps[0]
+    let green = null // 1 = fully green, 0 = fully red
+    const begin = performance.now()
+    let last = begin
     const tick = (now) => {
       if (run.current !== me) return
       const f = Math.min(1, (now - begin) / durationMs)
-      const ease = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2 // ease in-out
-      const end = t0 + (t1 - t0) * ease
+      const e = f < hold ? 0 : (f - hold) / (1 - hold)
+      const end = f >= 1 ? t0 + total : t0 + first * Math.pow(total / first, e)
       while (shown < ts.length && ts[shown] <= end) shown++
       const visible = all.slice(0, shown)
-      if (shown < ts.length) {
-        // the tip: where the line between the last shown point and the next one is right now
-        const a = shown - 1
-        const k = ts[shown] > ts[a] ? (end - ts[a]) / (ts[shown] - ts[a]) : 1
-        visible.push({ price: ps[a] + (ps[shown] - ps[a]) * k, time: new Date(end).toISOString() })
+      const tip = priceAt(end)
+      if (shown < ts.length) visible.push({ price: tip, time: new Date(end).toISOString() })
+      for (let i = 0; i < visible.length; i++) {
+        lo = Math.min(lo, visible[i].price)
+        hi = Math.max(hi, visible[i].price)
       }
-      setFrame({ points: visible, end, domain })
+      // a flat line still gets some height, and that minimum changes smoothly too
+      const mid = (lo + hi) / 2
+      const minSpan = Math.abs(mid) * 0.04 || 1
+      const domain = { t0, t1: end, lo: Math.min(lo, mid - minSpan / 2), hi: Math.max(hi, mid + minSpan / 2) }
+      // colour follows the slope, not the level: red while the line is going down right now,
+      // green while it goes up (slope over the last 3% of what's on screen), eased over ~0.5s
+      const back = priceAt(end - (end - t0) * 0.03)
+      const trend = back ? (tip - back) / back : 0
+      // going down → red, going up → green; a flat stretch keeps the colour it has
+      const target = trend > 1e-5 ? 1 : trend < -1e-5 ? 0 : green ?? 1
+      const dt = now - last
+      last = now
+      green = green == null ? target : green + (target - green) * (1 - Math.exp(-dt / 500))
+      setFrame({ points: visible, end, domain, color: mixTrend(green) })
       if (f < 1) raf.current = requestAnimationFrame(tick)
       else {
         setFrame(null)
@@ -162,10 +189,15 @@ export function useTimelapse(loadAll, onDone, durationMs = 7000) {
     points: frame?.points ?? null,
     end: frame?.end ?? null,
     domain: frame?.domain ?? null,
+    color: frame?.color ?? null,
     start,
     stop,
   }
 }
+
+// 1 → the theme's green, 0 → its red, in between a blend.
+const mixTrend = (green) =>
+  `color-mix(in oklab, ${UP} ${(green * 100).toFixed(1)}%, ${DOWN})`
 
 // The ▶ button that sits next to the range buttons.
 export function TimelapseButton({ timelapse }) {
@@ -185,9 +217,18 @@ export function TimelapseButton({ timelapse }) {
 }
 
 // Big interactive chart (stock prices, net worth). Hover/touch shows a crosshair.
-// While a timelapse plays, pass `endTime` (ms, where the line has got to) and `domain` (the fixed axes):
-// the time being played is shown above the tip.
-export function PriceChart({ points, range, height = 320, format = fmtPrice, axisFormat = format, endTime = null, domain = null }) {
+// While a timelapse plays, pass `endTime` (ms, where the line has got to), `domain` (the axes) and
+// `color`: the right edge shows the time being played instead of "now".
+export function PriceChart({
+  points,
+  range,
+  height = 320,
+  format = fmtPrice,
+  axisFormat = format,
+  endTime = null,
+  domain = null,
+  color: colorOverride = null,
+}) {
   const [wrapRef, width] = useWidth()
   const [hover, setHover] = useState(null)
   const pad = { t: 24, r: 64, b: 28, l: 8 }
@@ -198,7 +239,7 @@ export function PriceChart({ points, range, height = 320, format = fmtPrice, axi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points, width, height, domain])
 
-  const color = points ? trendColor(points) : FLAT
+  const color = colorOverride ?? (points ? trendColor(points) : FLAT)
   const fmt = timeFmt(endTime != null ? 'all' : range)
   const live = endTime == null
 

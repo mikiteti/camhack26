@@ -154,7 +154,7 @@ export function StockPage({ symbol }) {
             {historyPoll.error ? (
               <ErrorNote>Couldn't load price history: {historyPoll.error.message}</ErrorNote>
             ) : points ? (
-              <PriceChart points={points} range={range} endTime={timelapse.end} domain={timelapse.domain} />
+              <PriceChart points={points} range={range} endTime={timelapse.end} domain={timelapse.domain} color={timelapse.color} />
             ) : (
               <Skeleton className="h-80" />
             )}
