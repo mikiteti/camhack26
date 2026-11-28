@@ -10,6 +10,7 @@ import { PortfolioPage, UserPage } from './pages/PortfolioPage.jsx'
 import { SocialPage } from './components/social.jsx'
 import { StockPage } from './pages/StockPage.jsx'
 import { ProfilePage } from './pages/ProfilePage.jsx'
+import { ListMemePage } from './pages/ListMemePage.jsx'
 
 function Shell() {
   const route = useRoute()
@@ -18,7 +19,7 @@ function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0)
     document.title =
-      route.page === 'stock' ? `${route.symbol} · ÂuraFarm` : route.page === 'portfolio' ? 'Portfolio · ÂuraFarm' : route.page === 'user' ? `@${route.username} · ÂuraFarm` : route.page === 'leaderboard' ? 'Leaderboard · ÂuraFarm' : route.page === 'friends' ? 'Friends · ÂuraFarm' : route.page === 'profile' ? 'Profile · ÂuraFarm' : 'ÂuraFarm · Meme Exchange'
+      route.page === 'stock' ? `${route.symbol} · ÂuraFarm` : route.page === 'portfolio' ? 'Portfolio · ÂuraFarm' : route.page === 'user' ? `@${route.username} · ÂuraFarm` : route.page === 'leaderboard' ? 'Leaderboard · ÂuraFarm' : route.page === 'friends' ? 'Friends · ÂuraFarm' : route.page === 'profile' ? 'Profile · ÂuraFarm' : route.page === 'list' ? 'List a meme · ÂuraFarm' : 'ÂuraFarm · Meme Exchange'
   }, [route.page, route.symbol, route.username])
 
   return (
@@ -38,6 +39,8 @@ function Shell() {
           <SocialPage />
         ) : route.page === 'profile' ? (
           <ProfilePage />
+        ) : route.page === 'list' ? (
+          <ListMemePage />
         ) : (
           <MarketPage />
         )}

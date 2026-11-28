@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { registerStockIcons } from './memeArtwork.js'
 import { api } from './api.js'
 import { usePoll } from './hooks.js'
 
@@ -20,7 +21,7 @@ export function StoreProvider({ children }) {
   const [authModal, setAuthModal] = useState(null) // null | 'login' | 'register'
   const latestRequest = useRef(0)
 
-  const stocksPoll = usePoll(() => api.stocks().then((d) => d.stocks), POLL_MS)
+  const stocksPoll = usePoll(() => api.stocks().then((d) => registerStockIcons(d.stocks)), POLL_MS)
 
   const clearSession = useCallback(() => {
     setUser(null)

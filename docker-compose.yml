@@ -11,6 +11,9 @@ services:
       # the bundled frontend goes through nginx on the same origin.
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # Content check for player listings. Put OPENAI_API_KEY=sk-... in a .env file next to this one
+      # (git ignores it). Without a key, listing new memes is switched off.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     volumes:
       - exchange-data:/app/data
     restart: unless-stopped

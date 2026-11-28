@@ -19,4 +19,24 @@ export const config = {
   // Largest single trade, as a share of the pool's shares (0.05 = 5%). Stops one click mooning a stock.
   maxTradeShare: Number(process.env.MAX_TRADE_SHARE ?? 0.05),
   initialShareReserve: Number(process.env.INITIAL_SHARE_RESERVE) || 1_000_000,
+
+  // ---- Player listings (POST /api/stocks). See docs/API.md "Listing a meme".
+  // What listing costs. It is the creator's seed money: it buys their first shares in the new pool.
+  listingCost: Number(process.env.LISTING_COST) || 10_000,
+  // New pools open at this price with this many shares (aura reserve = price x shares), so the
+  // creator's buy lifts the price about 10% and a Â100,000 player can still move it.
+  listingStartPrice: Number(process.env.LISTING_START_PRICE) || 10,
+  listingPoolShares: Number(process.env.LISTING_POOL_SHARES) || 20_000,
+  listingsPerDay: Number(process.env.LISTINGS_PER_DAY) || 2,
+  // The creator can't sell any shares of their own meme for this long after listing.
+  creatorLockHours: Number(process.env.CREATOR_LOCK_HOURS ?? 24),
+  // OpenAI moderation (free endpoint). With no key, listing is switched off rather than unchecked.
+  openaiApiKey: process.env.OPENAI_API_KEY || '',
+  moderationModel: process.env.MODERATION_MODEL || 'omni-moderation-latest',
+  // Reject when OpenAI flags it, or when any category scores at least this (0-1). Lower = stricter.
+  moderationThreshold: Number(process.env.MODERATION_THRESHOLD ?? 0.4),
+
+  // ---- Reports and auto-delisting. See docs/API.md "Reports and delisting".
+  delistMinReports: Number(process.env.DELIST_MIN_REPORTS) || 5,
+  delistReportShare: Number(process.env.DELIST_REPORT_SHARE ?? 0.25),
 };

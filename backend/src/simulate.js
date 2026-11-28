@@ -482,14 +482,19 @@ export function simulate(db, options = {}) {
 }
 
 // Wipes market activity so the simulation can run again: trades, holdings, price history,
-// reactions and bot accounts. Real accounts are kept and get their starting aura back.
+// reactions, bot accounts, player listings and reports. Real accounts are kept and get their
+// starting aura back, and any removed catalogue meme is listed again.
 export function resetMarket(db) {
   db.exec(`
     DELETE FROM reactions;
     DELETE FROM trades;
     DELETE FROM holdings;
     DELETE FROM price_history;
-    DELETE FROM users WHERE is_bot = 1;`);
+    DELETE FROM users WHERE is_bot = 1;
+    DELETE FROM stock_reports;
+    DELETE FROM delistings;
+    DELETE FROM stocks WHERE creator_id IS NOT NULL;
+    UPDATE stocks SET status = 'active', delisted_at = NULL;`);
   db.prepare('UPDATE users SET aura = ?, starting_aura = ?').run(config.startingAura, config.startingAura);
 }
 

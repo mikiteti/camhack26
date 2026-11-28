@@ -1,5 +1,5 @@
 // Stock detail: #1 price header + hero line chart, #2 trade ticket, your position.
-import { IconArrowLeft, IconGhost } from '@tabler/icons-react'
+import { IconArrowLeft, IconGhost, IconLock, IconTrashX } from '@tabler/icons-react'
 import { useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtPrice, fmtShares, fmtSigned } from '../lib/format.js'
@@ -9,6 +9,10 @@ import { PriceChart, withNow } from '../components/charts.jsx'
 import { TradeTicket } from '../components/TradeTicket.jsx'
 import { Card, Change, ErrorNote, MemeAvatar, Quip, Skeleton, textFor } from '../components/ui.jsx'
 import { EMPTY, pnlQuip } from '../lib/fun.js'
+import { registerStockIcons } from '../lib/memeArtwork.js'
+import { ReportButton } from '../components/ReportButton.jsx'
+
+const REASON_LABELS = { indecent: 'indecent', duplicate: 'a duplicate', mean: 'mean', not_meme: 'not a meme' }
 
 const RANGES = [
   { id: '1h', label: '1H' },
@@ -19,10 +23,10 @@ const RANGES = [
 ]
 
 export function StockPage({ symbol }) {
-  const { portfolio } = useStore()
+  const { portfolio, user } = useStore()
   const [range, setRange] = useState('24h')
 
-  const stockPoll = usePoll(() => api.stock(symbol).then((d) => d.stock), 5000, [symbol])
+  const stockPoll = usePoll(() => api.stock(symbol).then((d) => registerStockIcons([d.stock])[0]), 5000, [symbol])
   const historyPoll = usePoll(() => api.history(symbol, range).then((d) => d.points), 5000, [symbol, range])
 
   const stock = stockPoll.data
@@ -46,6 +50,9 @@ export function StockPage({ symbol }) {
   const rangeChange =
     points && points.length > 1 ? ((points.at(-1).price - points[0].price) / points[0].price) * 100 : 0
   const sinceListing = stock ? ((stock.price - stock.startingPrice) / stock.startingPrice) * 100 : 0
+
+  const locked =
+    stock?.creatorLocked && user && stock.creator === user.username
 
   const onTraded = () => {
     stockPoll.refresh()
@@ -139,8 +146,19 @@ export function StockPage({ symbol }) {
           {/* About */}
           {stock && (
             <Card className="p-5">
-              <h2 className="font-semibold">About {stock.name}</h2>
-              <p className="mt-2 text-ink-300">{stock.description}</p>
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="font-semibold">About {stock.name}</h2>
+                <ReportButton stock={stock} onDelisted={onTraded} />
+              </div>
+              {stock.description && <p className="mt-2 text-ink-300">{stock.description}</p>}
+              {stock.creator && (
+                <p className="mt-2 text-sm text-ink-400">
+                  Listed by{' '}
+                  <a href={href.user(stock.creator)} className="text-ink-200 hover:underline">
+                    @{stock.creator}
+                  </a>
+                </p>
+              )}
               <dl className="mt-5 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
                 <Stat label="Market cap" value={fmtAura(stock.marketCap)} />
                 <Stat label="Listing price" value={fmtPrice(stock.startingPrice)} />
@@ -154,7 +172,21 @@ export function StockPage({ symbol }) {
 
         {/* right: ticket + position */}
         <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-          {stock ? (
+          {stock?.removed ? (
+            <Card className="p-5">
+              <div className="flex items-center gap-2 font-semibold text-down">
+                <IconTrashX size={18} /> Removed after reports
+              </div>
+              <p className="mt-2 text-sm text-ink-300">
+                Players reported {stock.symbol} as {REASON_LABELS[stock.delisting?.reason] ?? 'breaking the rules'}, so it was
+                taken off the market.
+                {stock.delisting &&
+                  ` Its ${stock.delisting.holders} holder${stock.delisting.holders === 1 ? ' was' : 's were'} paid back ${fmtAura(
+                    stock.delisting.auraRefunded,
+                  )} in aura at the pool's price.`}
+              </p>
+            </Card>
+          ) : stock ? (
             <TradeTicket stock={stock} owned={holding?.shares ?? 0} onTraded={onTraded} />
           ) : (
             <Skeleton className="h-[520px] rounded-card" />
@@ -166,6 +198,11 @@ export function StockPage({ symbol }) {
                 <h3 className="text-sm font-semibold">Your position</h3>
                 <Quip>{pnlQuip(holding.avgCost ? ((holding.price - holding.avgCost) / holding.avgCost) * 100 : 0)}</Quip>
               </div>
+              {locked && (
+                <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-400">
+                  <IconLock size={13} /> Your meme's shares unlock {new Date(stock.creatorLockedUntil).toLocaleString()}
+                </p>
+              )}
               <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
                 <Stat label="Shares" value={fmtShares(holding.shares)} />
                 <Stat label="Value" value={fmtAura(holding.value)} />

@@ -2,9 +2,10 @@
 // All calls go to /api, which Vite proxies to the backend, and send the session cookie.
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, data = null) {
     super(message)
     this.status = status
+    this.data = data // the whole error body, e.g. { error, field } for a duplicate listing
   }
 }
 
@@ -21,7 +22,7 @@ async function request(path, { method = 'GET', body } = {}) {
   } catch {
     // empty or non-JSON body
   }
-  if (!res.ok) throw new ApiError(data?.error || `Request failed (${res.status})`, res.status)
+  if (!res.ok) throw new ApiError(data?.error || `Request failed (${res.status})`, res.status, data)
   return data
 }
 
@@ -44,6 +45,12 @@ export const api = {
   quote: (symbol, side, shares) => request(`/stocks/${symbol}/quote?side=${side}&shares=${shares}`),
   buy: (symbol, aura) => request(`/stocks/${symbol}/buy`, { method: 'POST', body: { aura } }),
   sell: (symbol, shares) => request(`/stocks/${symbol}/sell`, { method: 'POST', body: { shares } }),
+  // listing a meme and reporting one (see docs/API.md "Listing a meme")
+  listingInfo: (name = '', symbol = '') =>
+    request(`/stocks/listing-info?name=${encodeURIComponent(name)}&symbol=${encodeURIComponent(symbol)}`),
+  listMeme: (listing) => request('/stocks', { method: 'POST', body: listing }),
+  reports: (symbol) => request(`/stocks/${symbol}/reports`),
+  report: (symbol, reason) => request(`/stocks/${symbol}/reports`, { method: 'POST', body: { reason } }),
 
   // portfolio
   portfolio: () => request('/portfolio'),

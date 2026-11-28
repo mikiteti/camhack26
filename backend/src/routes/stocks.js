@@ -4,6 +4,12 @@ import { config } from '../config.js';
 import { requireAuth } from '../auth.js';
 import { isRetired, retiredPlaceholders, retiredSymbols } from '../retiredStocks.js';
 import { quoteBuy, quoteSell, sharesForAura, spotPrice, round, AmmError } from '../amm.js';
+import { moderate as defaultModerate } from '../moderation.js';
+import { decodeDataUrl, processIcon } from '../images.js';
+import { checkCanList, checkIconUnique, checkUnique, createListing, ListingError, parseListing } from '../listing.js';
+import { fileReport, REPORT_REASONS, reportStatus } from '../delist.js';
+
+const DELISTED = 'This meme was removed after reports. Holders were paid out in aura.';
 
 const RANGES = {
   '1h': '-1 hours',
@@ -12,11 +18,16 @@ const RANGES = {
   '30d': '-30 days',
 };
 
-export function stockRoutes(db) {
+export function stockRoutes(db, { moderate = defaultModerate } = {}) {
   const r = Router();
+  // Every column but the icon itself (served separately), plus:
   // `held`: shares owned by traders. Together with the pool's shares, that's every share in existence.
-  const HELD = '(SELECT COALESCE(SUM(h.shares), 0) FROM holdings h WHERE h.stock_id = stocks.id) AS held';
-  const getStock = db.prepare(`SELECT *, ${HELD} FROM stocks WHERE symbol = ?`);
+  const COLS = `id, symbol, name, description, starting_price, aura_reserve, share_reserve, created_at, status,
+    creator_id, creator_locked_until, delisted_at, icon_hash IS NOT NULL AS has_icon,
+    (SELECT username FROM users WHERE id = stocks.creator_id) AS creator_name,
+    (SELECT COALESCE(SUM(h.shares), 0) FROM holdings h WHERE h.stock_id = stocks.id) AS held`;
+  const getStock = db.prepare(`SELECT ${COLS} FROM stocks WHERE symbol = ?`);
+  const lastDelisting = db.prepare('SELECT reason, reports, holders, shares, aura_refunded, created_at FROM delistings WHERE stock_id = ? ORDER BY id DESC LIMIT 1');
   const lastPriceADayAgo = db.prepare(`
     SELECT price FROM price_history
     WHERE stock_id = ? AND recorded_at <= datetime('now', '-1 days')
@@ -36,7 +47,7 @@ export function stockRoutes(db) {
   // or 5 s pass (so the 24h reference keeps sliding).
   const lastPricePoint = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM price_history');
   const activeStocks = db.prepare(`
-    SELECT *, ${HELD} FROM stocks WHERE symbol NOT IN (${retiredPlaceholders}) ORDER BY symbol`);
+    SELECT ${COLS} FROM stocks WHERE status = 'active' AND symbol NOT IN (${retiredPlaceholders}) ORDER BY symbol`);
   let listCache = null;
   r.get('/', (_req, res) => {
     const key = lastPricePoint.get().id;
@@ -47,9 +58,133 @@ export function stockRoutes(db) {
     res.type('json').send(listCache.body);
   });
 
+  // ---- Listing a new meme. See docs/API.md "Listing a meme".
+
+  // What listing costs and whether you can right now. ?name=&symbol= also checks those for clashes.
+  r.get('/listing-info', (req, res) => {
+    const used = req.user
+      ? db.prepare(`SELECT COUNT(*) AS n FROM stocks WHERE creator_id = ? AND created_at > datetime('now', '-1 days')`).get(req.user.id).n
+      : 0;
+    const problems = {};
+    const name = String(req.query.name ?? '').trim();
+    const symbol = String(req.query.symbol ?? '').trim().toUpperCase();
+    try {
+      if (symbol) checkUnique(db, { name: '\u0000', symbol });
+    } catch (err) {
+      problems.symbol = err.message;
+    }
+    try {
+      if (name) checkUnique(db, { name, symbol: '\u0000' });
+    } catch (err) {
+      problems.name = err.message;
+    }
+    res.json({
+      cost: config.listingCost,
+      startPrice: config.listingStartPrice,
+      poolShares: config.listingPoolShares,
+      perDay: config.listingsPerDay,
+      usedToday: used,
+      lockHours: config.creatorLockHours,
+      moderationEnabled: !!config.openaiApiKey || moderate !== defaultModerate,
+      problems,
+    });
+  });
+
+  r.post('/', requireAuth, async (req, res) => {
+    const fields = parseListing(req.body);
+    // Cheap checks first; the moderation call only happens once everything local has passed.
+    checkCanList(db, req.user.id);
+    checkUnique(db, fields);
+    const icon = await processIcon(decodeDataUrl(req.body?.icon));
+    checkIconUnique(db, icon.hash);
+    const verdict = await moderate({
+      text: `${fields.name} (${fields.symbol})\n${fields.description}`,
+      jpeg: icon.jpeg,
+    });
+    if (verdict.flagged) {
+      throw new ListingError(
+        `This meme didn't pass the content check (${verdict.categories.join(', ') || 'flagged'}). Try a different picture or wording.`,
+        422,
+        { categories: verdict.categories },
+      );
+    }
+    const result = transaction(db, () => {
+      // Again inside the transaction: someone may have listed the same thing during the check.
+      checkCanList(db, req.user.id);
+      checkUnique(db, fields);
+      checkIconUnique(db, icon.hash);
+      return createListing(db, req.user.id, fields, icon);
+    });
+    const stock = getStock.get(fields.symbol);
+    const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(req.user.id);
+    res.status(201).json({ stock: publicStock(stock), shares: round(result.shares), aura: round(aura, 2) });
+  });
+
   r.get('/:symbol', (req, res) => {
     const stock = findStock(req, res);
-    if (stock) res.json({ stock: publicStock(stock, price24hAgo(stock.id)) });
+    if (!stock) return;
+    const body = publicStock(stock, price24hAgo(stock.id));
+    if (stock.status === 'delisted') {
+      const d = lastDelisting.get(stock.id);
+      if (d) {
+        body.delisting = {
+          reason: d.reason,
+          reports: d.reports,
+          holders: d.holders,
+          shares: round(d.shares),
+          auraRefunded: round(d.aura_refunded, 2),
+          at: toIso(d.created_at),
+        };
+      }
+    }
+    res.json({ stock: body });
+  });
+
+  // The uploaded icon of a player-listed meme (256x256 WebP).
+  const getIcon = db.prepare('SELECT icon, icon_hash FROM stocks WHERE symbol = ?');
+  r.get('/:symbol/icon', (req, res) => {
+    const row = getIcon.get(String(req.params.symbol));
+    if (!row?.icon) return res.status(404).json({ error: 'No icon for that stock' });
+    const etag = `"${row.icon_hash}"`;
+    res.set({ 'Cache-Control': 'public, max-age=86400', ETag: etag, 'X-Content-Type-Options': 'nosniff' });
+    if (req.headers['if-none-match'] === etag) return res.status(304).end();
+    res.type('image/webp').send(Buffer.from(row.icon));
+  });
+
+  // ---- Reports. See docs/API.md "Reports and delisting".
+
+  r.get('/:symbol/reports', (req, res) => {
+    const stock = findStock(req, res);
+    if (!stock) return;
+    const mine = req.user
+      ? db.prepare('SELECT reason FROM stock_reports WHERE stock_id = ? AND user_id = ?').get(stock.id, req.user.id)?.reason ?? null
+      : null;
+    const { reports, needed, byReason } = reportStatus(db, stock);
+    res.json({ reasons: REPORT_REASONS, reports, needed, byReason, mine });
+  });
+
+  r.post('/:symbol/reports', requireAuth, (req, res) => {
+    const stock = findStock(req, res);
+    if (!stock) return;
+    const reason = String(req.body?.reason ?? '');
+    if (!Object.hasOwn(REPORT_REASONS, reason)) {
+      return res.status(400).json({ error: `reason must be one of ${Object.keys(REPORT_REASONS).join(', ')}` });
+    }
+    if (stock.status === 'delisted') return res.status(410).json({ error: 'This meme has already been removed' });
+    if (stock.creator_id === req.user.id) return res.status(400).json({ error: "You can't report your own meme" });
+    const me = db.prepare('SELECT is_bot FROM users WHERE id = ?').get(req.user.id);
+    if (me.is_bot) return res.status(403).json({ error: 'Bots cannot report memes' });
+    const result = transaction(db, () => fileReport(db, getStock.get(stock.symbol), req.user.id, reason));
+    const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(req.user.id);
+    res.status(201).json({
+      mine: reason,
+      reports: result.reports,
+      needed: result.needed,
+      byReason: result.byReason,
+      delisted: result.delisted,
+      delisting: result.delisting ?? null,
+      aura: round(aura, 2),
+    });
   });
 
   // Price history for graphs. ?range=1h|24h|7d|30d|all (default 24h)
@@ -90,6 +225,7 @@ export function stockRoutes(db) {
     if (!stock) return;
     const side = req.query.side;
     if (side !== 'buy' && side !== 'sell') return res.status(400).json({ error: 'side must be buy or sell' });
+    if (stock.status === 'delisted') return res.status(410).json({ error: DELISTED });
     if (side === 'buy' && isRetired(stock.symbol)) return res.status(403).json({ error: 'This listing is closed to new purchases.' });
     const shares =
       side === 'buy' && req.query.aura != null ? sharesFromAura(stock, req.query.aura) : parseShares(req.query.shares);
@@ -101,9 +237,11 @@ export function stockRoutes(db) {
   r.post('/:symbol/buy', requireAuth, (req, res) => {
     const stock = findStock(req, res);
     if (!stock) return;
+    if (stock.status === 'delisted') return res.status(410).json({ error: DELISTED });
     if (isRetired(stock.symbol)) return res.status(403).json({ error: 'This listing is closed to new purchases.' });
     const result = transaction(db, () => {
       const fresh = getStock.get(stock.symbol); // re-read inside the transaction
+      if (fresh.status === 'delisted') throw Object.assign(new AmmError(DELISTED), { status: 410 });
       // Buy either a number of shares, or as many shares as an aura amount pays for.
       const shares = req.body?.aura != null ? sharesFromAura(fresh, req.body.aura) : parseShares(req.body?.shares);
       checkTradeSize(fresh, shares);
@@ -127,7 +265,15 @@ export function stockRoutes(db) {
   r.post('/:symbol/sell', requireAuth, (req, res) => {
     const stock = findStock(req, res);
     if (!stock) return;
+    if (stock.status === 'delisted') return res.status(410).json({ error: DELISTED });
     const shares = parseShares(req.body?.shares);
+    // A meme's creator can't sell any of it straight after listing, so they can't list, pump and dump.
+    if (stock.creator_id === req.user.id && stock.creator_locked_until && Date.parse(stock.creator_locked_until) > Date.now()) {
+      return res.status(403).json({
+        error: `Your shares in your own meme unlock at ${stock.creator_locked_until}`,
+        lockedUntil: stock.creator_locked_until,
+      });
+    }
 
     const result = transaction(db, () => {
       const fresh = getStock.get(stock.symbol);
@@ -213,7 +359,16 @@ export function publicStock(s, referencePrice) {
     symbol: s.symbol,
     name: s.name,
     description: s.description,
-    delisted: isRetired(s.symbol),
+    // `delisted`: closed to new buys (retired catalogue stocks, and removed memes).
+    delisted: isRetired(s.symbol) || s.status === 'delisted',
+    // `removed`: taken down after reports; holders were paid out and the pool is closed.
+    status: s.status ?? 'active',
+    removed: s.status === 'delisted',
+    iconUrl: s.has_icon ? `/api/stocks/${encodeURIComponent(s.symbol)}/icon` : null,
+    creator: s.creator_name ?? null,
+    creatorLockedUntil: s.creator_locked_until ?? null,
+    creatorLocked: !!s.creator_locked_until && Date.parse(s.creator_locked_until) > Date.now(),
+    listedAt: s.created_at ? toIso(s.created_at) : null,
     price: round(price),
     startingPrice: s.starting_price,
     change24h: round(price - ref),

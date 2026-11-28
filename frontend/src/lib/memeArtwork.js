@@ -243,6 +243,16 @@ const frames = {
 }
 
 export function memePhoto(symbol) {
+  if (uploaded.has(symbol)) return uploaded.get(symbol)
   if (Object.hasOwn(frames, symbol)) return `/meme-artwork/frames/${frames[symbol]}`
   return Object.hasOwn(photos, symbol) ? `/meme-artwork/photos/${photos[symbol]}` : null
+}
+
+// Player-listed memes carry their own uploaded icon (served by the backend). The stock list and
+// stock pages register them here as they load, so every avatar and ticker mark can find them.
+const uploaded = new Map() // symbol -> icon URL
+
+export function registerStockIcons(stocks) {
+  for (const s of stocks ?? []) if (s?.iconUrl) uploaded.set(s.symbol, s.iconUrl)
+  return stocks
 }

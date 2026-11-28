@@ -1,4 +1,5 @@
-import { IconSparkles } from '@tabler/icons-react'
+import { IconRocket, IconSparkles } from '@tabler/icons-react'
+import { href } from '../lib/hooks.js'
 import { useStore } from '../lib/store.jsx'
 import {
   FeaturedCarousel,
@@ -44,11 +45,18 @@ export function MarketPage() {
             </p>
           </div>
           {user ? (
-            <div className="rounded-2xl bg-aura/10 p-4 ring-1 ring-aura/25">
-              <div className="text-xs text-ink-400">Aura balance</div>
-              <div className="num mt-1 text-2xl font-semibold text-aura">
-                <IconSparkles size={22} className="inline -mt-1" /> {fmtAura(aura)}
+            <div className="space-y-3">
+              <div className="rounded-2xl bg-aura/10 p-4 ring-1 ring-aura/25">
+                <div className="text-xs text-ink-400">Aura balance</div>
+                <div className="num mt-1 text-2xl font-semibold text-aura">
+                  <IconSparkles size={22} className="inline -mt-1" /> {fmtAura(aura)}
+                </div>
               </div>
+              <a href={href.list} className="block">
+                <Button variant="secondary" className="w-full">
+                  <IconRocket size={16} /> List your own meme
+                </Button>
+              </a>
             </div>
           ) : (
             <div className="space-y-2">

@@ -17,6 +17,9 @@ services:
       DB_PATH: /app/data/exchange.db
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       COOKIE_SECURE: "false"
+      # Content check for player listings. Put OPENAI_API_KEY=sk-... in a .env file next to this one
+      # (git ignores it). Without a key, listing new memes is switched off.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     volumes:
       - ./backend:/app
       # Keep the container's node_modules separate from your Mac's copy.
