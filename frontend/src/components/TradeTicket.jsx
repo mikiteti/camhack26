@@ -79,7 +79,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
       afterTrade(res)
       setCelebrate({
         key: Date.now(),
-        text: side === 'buy' ? `Bought ${fmtShares(shares)} $${stock.symbol}` : `Sold ${fmtShares(shares)} $${stock.symbol}`,
+        text: side === 'buy' ? `Bought ${fmtShares(shares)} Â${stock.symbol}` : `Sold ${fmtShares(shares)} Â${stock.symbol}`,
         aura: res.trade.aura,
       })
       onTraded?.(res)
@@ -140,7 +140,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
             className="num w-full min-w-0 bg-transparent px-4 py-3.5 text-2xl font-semibold outline-none"
             aria-label="Number of shares"
           />
-          <span className="pr-4 text-sm font-medium text-ink-400">${stock.symbol}</span>
+          <span className="pr-4 text-sm font-medium text-ink-400">Â{stock.symbol}</span>
         </div>
       </label>
 
@@ -228,7 +228,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
           ? 'Sign up to trade'
           : busy
             ? 'Placing trade…'
-            : `${isBuy ? 'Buy' : 'Sell'} ${validShares ? fmtShares(shares) : ''} $${stock.symbol}`}
+            : `${isBuy ? 'Buy' : 'Sell'} ${validShares ? fmtShares(shares) : ''} Â${stock.symbol}`}
       </Button>
 
       {celebrate && (

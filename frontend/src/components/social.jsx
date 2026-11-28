@@ -42,7 +42,7 @@ function TradeLine({ side, shares, symbol }) {
       <span className={side === 'buy' ? 'text-up' : 'text-down'}>{side === 'buy' ? 'bought' : 'sold'}</span>{' '}
       <span className="num">{fmtShares(shares)}</span>{' '}
       <a href={href.stock(symbol)} className="font-medium text-ink-100 hover:underline">
-        ${symbol}
+        Â{symbol}
       </a>
     </>
   )
@@ -255,7 +255,7 @@ function InboxItem({ item }) {
               <span className="font-medium text-accent">{r?.label ?? item.reaction}</span> to your{' '}
               {item.trade.side} of <span className="num">{fmtShares(item.trade.shares)}</span>{' '}
               <a href={href.stock(item.trade.symbol)} className="font-medium text-ink-100 hover:underline">
-                ${item.trade.symbol}
+                Â{item.trade.symbol}
               </a>
             </p>
           ) : (
@@ -265,7 +265,7 @@ function InboxItem({ item }) {
                 {item.trade && (
                   <>
                     {' '}
-                    on your {item.trade.side} of ${item.trade.symbol}
+                    on your {item.trade.side} of Â{item.trade.symbol}
                   </>
                 )}
               </p>

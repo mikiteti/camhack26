@@ -16,7 +16,7 @@ function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0)
     document.title =
-      route.page === 'stock' ? `$${route.symbol} · MemeX` : route.page === 'portfolio' ? 'Portfolio · MemeX' : route.page === 'leaderboard' ? 'Leaderboard · MemeX' : 'MemeX · Meme Exchange'
+      route.page === 'stock' ? `Â${route.symbol} · MemeX` : route.page === 'portfolio' ? 'Portfolio · MemeX' : route.page === 'leaderboard' ? 'Leaderboard · MemeX' : 'MemeX · Meme Exchange'
   }, [route.page, route.symbol])
 
   return (
