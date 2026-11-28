@@ -143,7 +143,7 @@ export function StockPage({ symbol }) {
                 <Stat label="Listing price" value={fmtPrice(stock.startingPrice)} />
                 <Stat label="Aura in pool" value={fmtAura(stock.auraInPool)} />
                 <Stat label="Shares in pool" value={fmtShares(stock.sharesInPool)} />
-                <Stat label="Trade fee" value="1%" />
+                <Stat label="Trade fee" value="0.1%" />
               </dl>
             </Card>
           )}
