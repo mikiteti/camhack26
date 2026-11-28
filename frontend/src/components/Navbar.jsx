@@ -17,18 +17,26 @@ function Logo() {
   )
 }
 
+// Net worth (liquid aura + holdings at current prices) up front, liquid aura beside it.
 function AuraPill({ aura, netWorth }) {
-  const flash = useFlash(aura)
+  const flash = useFlash(netWorth ?? aura)
   return (
     <span
-      className={`num inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-aura/10 px-2.5 py-1.5 text-xs sm:px-3 sm:text-sm font-medium text-aura ring-1 ring-aura/30 ${
+      className={`num inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-aura/10 px-2.5 py-1 text-xs font-medium ring-1 ring-aura/30 sm:px-3 ${
         flash === 'up' ? 'animate-flash-up' : flash === 'down' ? 'animate-flash-down' : ''
       }`}
-      title={netWorth != null ? `Cash: ${fmtAura(aura)} aura · Net worth: ${fmtAura(netWorth)} aura` : "Your aura balance"}
+      title={`Net worth: ${fmtAura(netWorth ?? aura)} aura · Liquid: ${fmtAura(aura)} aura`}
     >
-      <IconSparkles size={15} aria-hidden />
-      {fmtAura(aura)}
-      <span className="hidden text-xs opacity-70 sm:inline">aura</span>
+      <IconSparkles size={15} className="text-aura" aria-hidden />
+      <span className="flex flex-col leading-tight">
+        <span className="text-[10px] font-normal uppercase tracking-wide text-ink-400">Net worth</span>
+        <span className="text-aura sm:text-sm">{fmtAura(netWorth ?? aura)}</span>
+      </span>
+      <span className="h-6 w-px bg-aura/25 max-sm:hidden" aria-hidden />
+      <span className="flex flex-col leading-tight max-sm:hidden">
+        <span className="text-[10px] font-normal uppercase tracking-wide text-ink-400">Liquid</span>
+        <span className="text-ink-100 sm:text-sm">{fmtAura(aura)}</span>
+      </span>
     </span>
   )
 }
