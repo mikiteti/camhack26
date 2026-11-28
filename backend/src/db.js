@@ -60,6 +60,8 @@ CREATE TABLE IF NOT EXISTS trades (
 );
 CREATE INDEX IF NOT EXISTS idx_trades_user  ON trades(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_trades_stock ON trades(stock_id, created_at);
+-- Shares held per stock (for market cap) without scanning every holding: the stock list sums this for every stock.
+CREATE INDEX IF NOT EXISTS idx_holdings_stock ON holdings(stock_id, shares);
 
 -- A price point is recorded at listing time and after every trade, ready for graphs.
 CREATE TABLE IF NOT EXISTS price_history (
