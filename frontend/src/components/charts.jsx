@@ -84,11 +84,10 @@ const timeFmt = (range) =>
 
 // ---------- timelapse ----------
 
-const HOUR = 3_600_000
+const MINUTE = 60_000
 
-// Plays a chart's whole history. The line always fills the chart's width: it starts on the first
-// hour, and the history is then squashed to the left as time runs (the visible span grows by the
-// same factor every frame, so it is a steady zoom-out). Everything moves continuously: the tip is
+// Plays a chart's whole history. The line always fills the chart's width, and the replayed time runs
+// linearly from listing to now, so the history already drawn is squashed to the left as it goes. Everything moves continuously: the tip is
 // interpolated between data points, the price axis only ever widens, and the line's colour drifts
 // towards red while the price falls and back towards green while it rises.
 // `loadAll` returns all points; `onDone` runs at the end (e.g. switch the range to ALL).
@@ -127,8 +126,6 @@ export function useTimelapse(loadAll, onDone, durationMs = 7000) {
     const ps = all.map((p) => p.price)
     const t0 = ts[0]
     const total = Math.max(ts.at(-1) - t0, 1)
-    const first = Math.min(HOUR, total)
-    const hold = 0.1 // share of the time spent on the first hour before it starts moving
     // price at time t, on the straight segments the chart draws
     const priceAt = (t) => {
       let i = 0
@@ -144,9 +141,9 @@ export function useTimelapse(loadAll, onDone, durationMs = 7000) {
     let last = begin
     const tick = (now) => {
       if (run.current !== me) return
+      // replayed time runs linearly: every second of the animation covers the same stretch of history
       const f = Math.min(1, (now - begin) / durationMs)
-      const e = f < hold ? 0 : (f - hold) / (1 - hold)
-      const end = f >= 1 ? t0 + total : t0 + first * Math.pow(total / first, e)
+      const end = t0 + total * f
       while (shown < ts.length && ts[shown] <= end) shown++
       const visible = all.slice(0, shown)
       const tip = priceAt(end)
@@ -158,7 +155,7 @@ export function useTimelapse(loadAll, onDone, durationMs = 7000) {
       // a flat line still gets some height, and that minimum changes smoothly too
       const mid = (lo + hi) / 2
       const minSpan = Math.abs(mid) * 0.04 || 1
-      const domain = { t0, t1: end, lo: Math.min(lo, mid - minSpan / 2), hi: Math.max(hi, mid + minSpan / 2) }
+      const domain = { t0, t1: Math.max(end, t0 + MINUTE), lo: Math.min(lo, mid - minSpan / 2), hi: Math.max(hi, mid + minSpan / 2) }
       // colour follows the slope, not the level: red while the line is going down right now,
       // green while it goes up (slope over the last 3% of what's on screen), eased over ~0.5s
       const back = priceAt(end - (end - t0) * 0.03)
@@ -296,18 +293,8 @@ export function PriceChart({
             {fmt.format(model.t0)}
           </text>
           <text x={width - pad.r} y={height - 8} textAnchor="end" className="num fill-ink-400 text-[10px]">
-            {live || domain ? 'now' : fmt.format(endTime)}
+            {live ? 'now' : fmt.format(endTime)}
           </text>
-          {!live && (
-            <text
-              x={Math.min(Math.max(model.xy.at(-1)[0], pad.l + 50), width - pad.r - 50)}
-              y={pad.t - 10}
-              textAnchor="middle"
-              className="num fill-ink-200 text-[10px]"
-            >
-              {fmt.format(endTime)}
-            </text>
-          )}
 
           {hv != null && (
             <g pointerEvents="none">
