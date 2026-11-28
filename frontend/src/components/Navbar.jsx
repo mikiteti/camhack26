@@ -11,8 +11,8 @@ function Logo() {
       <img
         src="/aurafarm_transparent.png"
         alt=""
-        width={2172}
-        height={724}
+        width={1300}
+        height={500}
         className="h-auto w-24 lg:w-32"
       />
     </a>
