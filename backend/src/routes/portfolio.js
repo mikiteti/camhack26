@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth } from '../auth.js';
-import { round } from '../amm.js';
+import { round, spotPrice } from '../amm.js';
 
 export function portfolioRoutes(db) {
   const r = Router();
@@ -10,13 +10,12 @@ export function portfolioRoutes(db) {
     const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(req.user.id);
     const rows = db
       .prepare(`
-        SELECT h.shares, h.cost_basis, s.symbol, s.name,
-          decayed_price(s.aura_reserve / s.share_reserve, s.starting_price, s.activity_at, ?) AS price
-        FROM holdings h JOIN stocks_with_activity s ON s.id = h.stock_id
+        SELECT h.shares, h.cost_basis, s.symbol, s.name, s.aura_reserve, s.share_reserve
+        FROM holdings h JOIN stocks s ON s.id = h.stock_id
         WHERE h.user_id = ? ORDER BY s.symbol`)
-      .all(Date.now(), req.user.id);
+      .all(req.user.id);
     const holdings = rows.map((h) => {
-      const { price } = h;
+      const price = spotPrice(h);
       const value = price * h.shares;
       return {
         symbol: h.symbol,
@@ -54,17 +53,14 @@ export function portfolioRoutes(db) {
     const rows = db
       .prepare(`
         SELECT u.username, u.aura,
-          COALESCE(SUM(ROUND(h.shares * p.price, 2)), 0) AS holdings_value
+          COALESCE(SUM(h.shares * s.aura_reserve / s.share_reserve), 0) AS holdings_value
         FROM users u
         LEFT JOIN holdings h ON h.user_id = u.id
-        LEFT JOIN (
-          SELECT id, decayed_price(aura_reserve / share_reserve, starting_price, activity_at, ?) AS price
-          FROM stocks_with_activity
-        ) p ON p.id = h.stock_id
+        LEFT JOIN stocks s ON s.id = h.stock_id
         GROUP BY u.id
         ORDER BY (u.aura + holdings_value) DESC
         LIMIT 50`)
-      .all(Date.now());
+      .all();
     res.json({
       leaderboard: rows.map((r, i) => ({
         rank: i + 1,
