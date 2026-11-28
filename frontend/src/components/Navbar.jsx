@@ -1,0 +1,100 @@
+import { useFlash, useRoute, href } from '../lib/hooks.js'
+import { fmtAura } from '../lib/format.js'
+import { useStore } from '../lib/store.jsx'
+import { Button } from './ui.jsx'
+
+function Logo() {
+  return (
+    <a href={href.market} className="flex items-center gap-2.5">
+      <span className="grid size-8 place-items-center rounded-lg bg-ink-800 ring-1 ring-ink-600">
+        <span className="text-base">🚀</span>
+      </span>
+      <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">
+        Meme<span className="text-accent">X</span>
+      </span>
+    </a>
+  )
+}
+
+function AuraPill({ aura, netWorth }) {
+  const flash = useFlash(aura)
+  return (
+    <span
+      className={`num inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-aura/10 px-2.5 py-1.5 text-xs sm:px-3 sm:text-sm font-medium text-aura ring-1 ring-aura/30 ${
+        flash === 'up' ? 'animate-flash-up' : flash === 'down' ? 'animate-flash-down' : ''
+      }`}
+      title={netWorth != null ? `Cash: ${fmtAura(aura)} aura · Net worth: ${fmtAura(netWorth)} aura` : "Your aura balance"}
+    >
+      <span aria-hidden>✨</span>
+      {fmtAura(aura)}
+      <span className="hidden text-xs opacity-70 sm:inline">aura</span>
+    </span>
+  )
+}
+
+export function Navbar() {
+  const { user, aura, portfolio, openAuth, logout } = useStore()
+  const route = useRoute()
+  const links = [
+    { label: 'Market', to: href.market, active: route.page === 'market' || route.page === 'stock' },
+    { label: 'Portfolio', to: href.portfolio, active: route.page === 'portfolio' },
+  ]
+
+  return (
+    <header className="sticky top-0 z-30 border-b border-ink-800/80 bg-ink-950/80 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+        <div className="flex items-center gap-3 sm:gap-6">
+          <Logo />
+          <nav className="flex items-center gap-1">
+            {links.map((l) => (
+              <a
+                key={l.label}
+                href={l.to}
+                className={`rounded-full px-3 py-1.5 text-sm transition ${
+                  l.active ? 'bg-ink-800 text-ink-100' : 'text-ink-400 hover:text-ink-100'
+                }`}
+              >
+                {l.label}
+              </a>
+            ))}
+          </nav>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {user === undefined ? null : user ? (
+            <>
+              <a href={href.portfolio} className="rounded-full"><AuraPill aura={aura} netWorth={portfolio?.netWorth} /></a>
+              <div className="group relative">
+                <button className="grid size-9 cursor-pointer place-items-center rounded-full bg-ink-800 text-sm font-semibold uppercase ring-1 ring-ink-600">
+                  {user.username[0]}
+                </button>
+                <div className="invisible absolute right-0 top-full pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+                  <div className="w-44 rounded-xl bg-ink-800 p-1.5 ring-1 ring-ink-600">
+                    <div className="px-3 py-2 text-xs text-ink-400">
+                      Signed in as <span className="font-medium text-ink-100">@{user.username}</span>
+                    </div>
+                    <button
+                      onClick={logout}
+                      className="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-sm text-ink-300 hover:bg-ink-700 hover:text-ink-100"
+                    >
+                      Log out
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" className="hidden px-4 py-2 sm:inline-flex" onClick={() => openAuth('login')}>
+                Log in
+              </Button>
+              <Button className="px-4 py-2" onClick={() => openAuth('register')}>
+                Sign up
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+    </header>
+  )
+}

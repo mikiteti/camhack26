@@ -1,13 +1,26 @@
+# Production-style stack: docker compose up --build -d
+#   Site + API:  http://localhost:8080   (nginx serves the app and proxies /api)
+#   API only:    http://localhost:3000/api
 services:
   backend:
     build: ./backend
     ports:
       - "3000:3000"
     environment:
+      # Only needed if a frontend on another origin calls the API directly;
+      # the bundled frontend goes through nginx on the same origin.
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     volumes:
       - exchange-data:/app/data
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      - backend
     restart: unless-stopped
 
 volumes:

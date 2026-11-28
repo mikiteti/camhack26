@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+/* Design tokens: change the look of the whole app from here. */
+@theme {
+  --font-sans: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-ink-950: #07080b;
+  --color-ink-900: #0b0d12;
+  --color-ink-800: #12151c;
+  --color-ink-700: #1b1f29;
+  --color-ink-600: #2a3040;
+  --color-ink-400: #6b7385;
+  --color-ink-300: #9aa1b2;
+  --color-ink-100: #e7e9ee;
+
+  --color-accent: #c6f432;
+  --color-accent-soft: #c6f43226;
+  --color-signal: #ff5c39;
+
+  /* Price direction: only ever used for up/down, never decoration. */
+  --color-up: #2fd67b;
+  --color-down: #ff4d5e;
+  /* The aura currency itself (balance pill, aura amounts). */
+  --color-aura: #b794ff;
+
+  --radius-card: 1.25rem;
+
+  --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.8); }
+  }
+
+  --animate-tape: tape 40s linear infinite;
+  @keyframes tape {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+
+  --animate-flash-up: flash-up 0.9s ease-out;
+  @keyframes flash-up {
+    0% { background-color: rgb(47 214 123 / 0.35); }
+    100% { background-color: transparent; }
+  }
+  --animate-flash-down: flash-down 0.9s ease-out;
+  @keyframes flash-down {
+    0% { background-color: rgb(255 77 94 / 0.35); }
+    100% { background-color: transparent; }
+  }
+
+  --animate-pop-in: pop-in 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  @keyframes pop-in {
+    from { opacity: 0; transform: scale(0.96) translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  --animate-confetti: confetti 1.4s cubic-bezier(0.2, 0.6, 0.4, 1) forwards;
+  @keyframes confetti {
+    0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+    100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-ink-950 font-sans text-ink-100 antialiased;
+  }
+  ::selection {
+    @apply bg-accent text-ink-950;
+  }
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
+}
+
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@utility grid-bg {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}

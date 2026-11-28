@@ -1,6 +1,9 @@
-# Local development: runs the backend straight from ./backend, no image build needed.
+# Local development: runs backend and frontend straight from the source folders, no image builds.
 #   docker compose -f docker-compose.dev.yml up
-# Code changes reload automatically (node --watch). If you add a package, run:
+#   Frontend (hot reload):  http://localhost:5173
+#   Backend API:            http://localhost:3000/api
+# Code changes reload automatically (node --watch for the backend, Vite HMR for the frontend).
+# If you add a package, run:
 #   docker compose -f docker-compose.dev.yml restart
 services:
   backend:
@@ -19,5 +22,23 @@ services:
       # Keep the container's node_modules separate from your Mac's copy.
       - backend-node-modules:/app/node_modules
 
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173 --strictPort"
+    ports:
+      - "5173:5173"
+    environment:
+      # Vite proxies /api here (see frontend/vite.config.js).
+      BACKEND_URL: http://backend:3000
+      # File change events don't always cross the Docker mount, so poll instead.
+      VITE_USE_POLLING: "true"
+    volumes:
+      - ./frontend:/app
+      - frontend-node-modules:/app/node_modules
+    depends_on:
+      - backend
+
 volumes:
   backend-node-modules:
+  frontend-node-modules:

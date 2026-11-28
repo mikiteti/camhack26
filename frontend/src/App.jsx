@@ -1,0 +1,51 @@
+import { useEffect } from 'react'
+import { AuthModal } from './components/AuthModal.jsx'
+import { TickerTape } from './components/market.jsx'
+import { Navbar } from './components/Navbar.jsx'
+import { useRoute } from './lib/hooks.js'
+import { StoreProvider, useStore } from './lib/store.jsx'
+import { MarketPage } from './pages/MarketPage.jsx'
+import { PortfolioPage } from './pages/PortfolioPage.jsx'
+import { StockPage } from './pages/StockPage.jsx'
+
+function Shell() {
+  const route = useRoute()
+  const { stocks } = useStore()
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    document.title =
+      route.page === 'stock' ? `$${route.symbol} · MemeX` : route.page === 'portfolio' ? 'Portfolio · MemeX' : 'MemeX · Meme Exchange'
+  }, [route.page, route.symbol])
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <Navbar />
+      <TickerTape stocks={stocks} />
+      <main className="flex-1">
+        {route.page === 'stock' ? (
+          <StockPage key={route.symbol} symbol={route.symbol} />
+        ) : route.page === 'portfolio' ? (
+          <PortfolioPage />
+        ) : (
+          <MarketPage />
+        )}
+      </main>
+      <footer className="border-t border-ink-800">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-ink-400 sm:flex-row sm:px-6">
+          <span>MemeX · CamHack 2026</span>
+          <span className="font-mono">Prices refresh every 5s</span>
+        </div>
+      </footer>
+      <AuthModal />
+    </div>
+  )
+}
+
+export default function App() {
+  return (
+    <StoreProvider>
+      <Shell />
+    </StoreProvider>
+  )
+}

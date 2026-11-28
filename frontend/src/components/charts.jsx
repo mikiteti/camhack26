@@ -1,0 +1,192 @@
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { fmtPrice } from '../lib/format.js'
+
+const UP = 'var(--color-up)'
+const DOWN = 'var(--color-down)'
+const FLAT = 'var(--color-ink-400)'
+
+// History has one point per trade. Add a final point at "now" with the current
+// price so the line always reaches the right edge.
+export function withNow(points, currentPrice) {
+  if (!points?.length) return currentPrice != null ? [{ price: currentPrice, time: new Date().toISOString() }] : []
+  const last = points[points.length - 1]
+  const now = new Date().toISOString()
+  return [...points, { price: currentPrice ?? last.price, time: now }]
+}
+
+function trendColor(points) {
+  if (points.length < 2) return FLAT
+  const d = points[points.length - 1].price - points[0].price
+  return d > 0 ? UP : d < 0 ? DOWN : FLAT
+}
+
+function project(points, w, h, pad = { t: 0, r: 0, b: 0, l: 0 }) {
+  const ts = points.map((p) => new Date(p.time).getTime())
+  const ps = points.map((p) => p.price)
+  let t0 = Math.min(...ts)
+  let t1 = Math.max(...ts)
+  let lo = Math.min(...ps)
+  let hi = Math.max(...ps)
+  if (t1 === t0) t0 = t1 - 1
+  if (hi === lo) {
+    hi += hi * 0.02 || 1
+    lo -= lo * 0.02 || 1
+  }
+  const x = (t) => pad.l + ((t - t0) / (t1 - t0)) * (w - pad.l - pad.r)
+  const y = (p) => pad.t + (1 - (p - lo) / (hi - lo)) * (h - pad.t - pad.b)
+  const xy = points.map((p, i) => [x(ts[i]), y(p.price)])
+  return { xy, x, y, t0, t1, lo, hi, ts }
+}
+
+// Step-free smooth-ish path: straight segments look truer for trade-by-trade data.
+const toPath = (xy) => xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('')
+
+export function Sparkline({ points, className = 'h-9 w-24' }) {
+  const id = useId()
+  const W = 96
+  const H = 36
+  if (!points || points.length < 2) {
+    return (
+      <svg viewBox={`0 0 ${W} ${H}`} className={className} aria-hidden>
+        <line x1="0" x2={W} y1={H / 2} y2={H / 2} stroke={FLAT} strokeWidth="1.5" strokeDasharray="3 3" />
+      </svg>
+    )
+  }
+  const { xy } = project(points, W, H, { t: 3, r: 2, b: 3, l: 2 })
+  const color = trendColor(points)
+  const line = toPath(xy)
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className={className} preserveAspectRatio="none" aria-hidden>
+      <defs>
+        <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor={color} stopOpacity="0.3" />
+          <stop offset="1" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={`${line}L${xy.at(-1)[0]},${H}L${xy[0][0]},${H}Z`} fill={`url(#${id})`} />
+      <path d={line} fill="none" stroke={color} strokeWidth="1.6" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  )
+}
+
+function useWidth() {
+  const ref = useRef(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    if (!ref.current) return
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width))
+    ro.observe(ref.current)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, width]
+}
+
+const timeFmt = (range) =>
+  new Intl.DateTimeFormat('en-GB', range === '1h' || range === '24h'
+    ? { hour: '2-digit', minute: '2-digit' }
+    : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+// Big interactive chart for the stock page. Hover/touch shows a crosshair.
+export function PriceChart({ points, range, height = 320 }) {
+  const id = useId()
+  const [wrapRef, width] = useWidth()
+  const [hover, setHover] = useState(null)
+  const pad = { t: 24, r: 64, b: 28, l: 8 }
+
+  const model = useMemo(() => {
+    if (!points?.length || !width) return null
+    return project(points, width, height, pad)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [points, width, height])
+
+  const color = points ? trendColor(points) : FLAT
+  const fmt = timeFmt(range)
+
+  const onMove = (e) => {
+    if (!model) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const px = (e.touches?.[0]?.clientX ?? e.clientX) - rect.left
+    let best = 0
+    for (let i = 1; i < model.xy.length; i++) {
+      if (Math.abs(model.xy[i][0] - px) < Math.abs(model.xy[best][0] - px)) best = i
+    }
+    setHover(best)
+  }
+
+  const gridYs = model ? [0, 0.25, 0.5, 0.75, 1].map((f) => model.lo + (model.hi - model.lo) * f) : []
+
+  return (
+    <div ref={wrapRef} className="relative w-full select-none" style={{ height }}>
+      {model && (
+        <svg
+          width={width}
+          height={height}
+          className="block touch-none"
+          onMouseMove={onMove}
+          onTouchMove={onMove}
+          onMouseLeave={() => setHover(null)}
+          onTouchEnd={() => setHover(null)}
+        >
+          <defs>
+            <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor={color} stopOpacity="0.28" />
+              <stop offset="1" stopColor={color} stopOpacity="0" />
+            </linearGradient>
+          </defs>
+
+          {gridYs.map((p) => (
+            <g key={p}>
+              <line x1={pad.l} x2={width - pad.r} y1={model.y(p)} y2={model.y(p)} stroke="rgb(255 255 255 / 0.05)" />
+              <text x={width - pad.r + 8} y={model.y(p) + 4} className="num fill-ink-400 text-[10px]">
+                {fmtPrice(p)}
+              </text>
+            </g>
+          ))}
+
+          <path
+            d={`${toPath(model.xy)}L${model.xy.at(-1)[0]},${height - pad.b}L${model.xy[0][0]},${height - pad.b}Z`}
+            fill={`url(#${id})`}
+          />
+          <path d={toPath(model.xy)} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" />
+
+          {/* live dot at the latest price */}
+          <circle cx={model.xy.at(-1)[0]} cy={model.xy.at(-1)[1]} r="4" fill={color} />
+          <circle cx={model.xy.at(-1)[0]} cy={model.xy.at(-1)[1]} r="9" fill={color} opacity="0.2" className="animate-pulse-dot" style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
+
+          <text x={pad.l} y={height - 8} className="num fill-ink-400 text-[10px]">
+            {fmt.format(model.t0)}
+          </text>
+          <text x={width - pad.r} y={height - 8} textAnchor="end" className="num fill-ink-400 text-[10px]">
+            now
+          </text>
+
+          {hover != null && (
+            <g pointerEvents="none">
+              <line
+                x1={model.xy[hover][0]}
+                x2={model.xy[hover][0]}
+                y1={pad.t}
+                y2={height - pad.b}
+                stroke="rgb(255 255 255 / 0.25)"
+                strokeDasharray="3 3"
+              />
+              <circle cx={model.xy[hover][0]} cy={model.xy[hover][1]} r="5" fill="var(--color-ink-950)" stroke={color} strokeWidth="2" />
+            </g>
+          )}
+        </svg>
+      )}
+
+      {model && hover != null && (
+        <div
+          className="pointer-events-none absolute top-0 -translate-x-1/2 rounded-lg bg-ink-800 px-2.5 py-1.5 text-center ring-1 ring-ink-600"
+          style={{ left: Math.min(Math.max(model.xy[hover][0], 60), width - 60) }}
+        >
+          <div className="num text-sm font-semibold">{fmtPrice(points[hover].price)}</div>
+          <div className="num text-[10px] text-ink-400">
+            {hover === points.length - 1 ? 'now' : fmt.format(new Date(points[hover].time))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
