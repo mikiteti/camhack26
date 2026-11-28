@@ -5,7 +5,7 @@ import { seed } from '../src/seed.js';
 import { createApp } from '../src/app.js';
 import { leaderboardStats } from '../src/leaderboard.js';
 import { config } from '../src/config.js';
-import { spotPrice } from '../src/amm.js';
+import { liquidationValue, spotPrice } from '../src/amm.js';
 
 const START = config.startingAura;
 const ago = (db, days) => db.prepare(`SELECT datetime('now', ?) AS t`).get(`-${days} days`).t;
@@ -32,16 +32,23 @@ function market() {
 
 test('net worth changes undo recent trades and use past prices', () => {
   const { db, now, cost } = market();
+  const stock = db.prepare("SELECT * FROM stocks WHERE symbol = 'MEME'").get();
+  const k = stock.aura_reserve * stock.share_reserve;
+  const sell = (pool) => liquidationValue(pool, 100, config.tradeFee);
   const alice = leaderboardStats(db).find((u) => u.username === 'alice');
-  const worth = START - cost + 100 * now;
+  // Holdings count at what they'd sell for now, fee and slippage included.
+  const worth = START - cost + sell(stock);
+  assert.ok(sell(stock) < 100 * now);
   assert.ok(Math.abs(alice.netWorth - worth) < 0.01);
-  // 24h ago she already held the shares, valued at 80% of today's price.
-  assert.ok(Math.abs(alice.change24h - 100 * now * 0.2) < 0.01, `24h ${alice.change24h}`);
+  // 24h ago she already held the shares, sold into the pool as it was at 80% of today's price.
+  const p = now * 0.8;
+  const then = START - cost + sell({ aura_reserve: Math.sqrt(k * p), share_reserve: Math.sqrt(k / p) });
+  assert.ok(Math.abs(alice.change24h - (worth - then)) < 0.01, `24h ${alice.change24h}`);
   // 7 days ago she had only her starting aura.
   assert.ok(Math.abs(alice.change7d - (worth - START)) < 0.01, `7d ${alice.change7d}`);
   assert.equal(alice.trades, 1);
   assert.equal(alice.bestPick.symbol, 'MEME');
-  assert.ok(Math.abs(alice.bestPick.gainPct - 100) < 0.01);
+  assert.ok(Math.abs(alice.bestPick.gainPct - ((sell(stock) - cost) / cost) * 100) < 0.01);
   const carol = leaderboardStats(db).find((u) => u.username === 'carol');
   assert.equal(carol.change24h, -10);
   db.close();
@@ -61,6 +68,44 @@ test('GET /leaderboard sorts, hides bots by default and marks no one when logged
     assert.equal(withBots.leaderboard.at(-1).username, 'alice');
     const res = await fetch(`http://localhost:${server.address().port}/api/leaderboard?sort=nope`);
     assert.equal(res.status, 400);
+  } finally {
+    server.close();
+    db.close();
+  }
+});
+
+test('pumping a pool you own shows no paper gain', async () => {
+  const db = openDb(':memory:');
+  seed(db);
+  const server = createApp(db).listen(0);
+  await new Promise((r) => server.once('listening', r));
+  const base = `http://localhost:${server.address().port}/api`;
+  let cookie = '';
+  const call = async (method, path, body) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: body && JSON.stringify(body),
+    });
+    cookie = res.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+    return res.json();
+  };
+  try {
+    await call('POST', '/auth/register', { username: 'pumper', password: 'secret123' });
+    const { stock } = await call('GET', '/stocks/MEME');
+    // Spend 90% of the starting aura on one stock, which moves its price a lot.
+    const A = stock.auraInPool;
+    const S = stock.sharesInPool;
+    const shares = Math.floor(S - (A * S) / (A + (START * 0.9) / (1 + config.tradeFee)));
+    const buy = await call('POST', '/stocks/MEME/buy', { shares });
+    assert.ok(buy.trade, JSON.stringify(buy));
+    const p = await call('GET', '/portfolio');
+    const h = p.holdings[0];
+    assert.ok(h.value > h.sellValue, 'spot value is above what it would sell for');
+    assert.ok(p.netWorth < START, `net worth ${p.netWorth} should not exceed the starting aura`);
+    assert.ok(Math.abs(p.netWorth - (p.aura + h.sellValue)) < 0.02);
+    const lb = await call('GET', '/leaderboard');
+    assert.ok(lb.me.netWorth < START && lb.me.returnPct < 0);
   } finally {
     server.close();
     db.close();

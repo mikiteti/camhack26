@@ -58,7 +58,7 @@ export function PortfolioPage() {
     ...h,
     day: dayBySymbol[h.symbol] ?? null,
     pct: h.avgCost ? ((h.price - h.avgCost) / h.avgCost) * 100 : 0,
-    weight: p.holdingsValue ? (h.value / p.holdingsValue) * 100 : 0,
+    weight: p.holdingsValue ? (h.sellValue / p.holdingsValue) * 100 : 0,
   }))
   holdings.sort(SORTS.find((s) => s.id === sort).fn)
 
@@ -75,7 +75,7 @@ export function PortfolioPage() {
         <Stat label={<><IconSparkles size={12} className="inline -mt-0.5" /> Aura balance</>} loading={!p}>
           <span className="text-aura">{p && fmtAura(p.aura)}</span>
         </Stat>
-        <Stat label="Holdings value" loading={!p}>
+        <Stat label="Holdings if sold" loading={!p}>
           {p && fmtAura(p.holdingsValue)}
         </Stat>
         <Stat label="Unrealised P&L" loading={!p}>

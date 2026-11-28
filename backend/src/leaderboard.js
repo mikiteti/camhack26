@@ -1,11 +1,12 @@
 // Leaderboard stats for every user, computed in one pass and cached briefly.
 //
-// Net worth now  = liquid aura + shares at current pool prices.
+// Net worth now  = liquid aura + what selling each position now would pay (fee and slippage
+//                  included), so pumping a pool you own doesn't count as a gain.
 // Net worth at T = the same, with every trade since T undone (aura and shares put back)
-//                  and the shares valued at each stock's price as it stood at T.
+//                  and the shares sold into each pool as it stood at T.
 // Users who joined after T are compared with the starting aura they joined with.
 import { config } from './config.js';
-import { round, spotPrice } from './amm.js';
+import { liquidationValue, round } from './amm.js';
 
 const PERIODS = { '24h': 1, '7d': 7 };
 const CACHE_MS = 10_000;
@@ -25,7 +26,7 @@ export const SORTS = {
 export function leaderboardStats(db) {
   const users = db.prepare('SELECT id, username, aura, is_bot, created_at FROM users').all();
   const stocks = db.prepare('SELECT id, symbol, starting_price, aura_reserve, share_reserve FROM stocks').all();
-  const priceNow = new Map(stocks.map((s) => [s.id, spotPrice(s)]));
+  const stockById = new Map(stocks.map((s) => [s.id, s]));
   const symbolOf = new Map(stocks.map((s) => [s.id, s.symbol]));
 
   const byUser = new Map(
@@ -35,7 +36,7 @@ export function leaderboardStats(db) {
   for (const h of db.prepare('SELECT user_id, stock_id, shares, entry_basis FROM holdings WHERE shares > 0').iterate()) {
     const e = byUser.get(h.user_id);
     if (!e) continue;
-    const value = h.shares * priceNow.get(h.stock_id);
+    const value = liquidationValue(stockById.get(h.stock_id), h.shares, config.tradeFee);
     e.holdings.push(h);
     e.holdingsValue += value;
     // Best pick: the open position with the biggest % gain since it was bought.
@@ -116,7 +117,14 @@ function worthAt(db, byUser, stocks, since, delta) {
   const lastBefore = db.prepare(
     'SELECT price FROM price_history WHERE stock_id = ? AND recorded_at <= ? ORDER BY recorded_at DESC, id DESC LIMIT 1',
   );
-  const priceThen = new Map(stocks.map((s) => [s.id, lastBefore.get(s.id, since)?.price ?? s.starting_price]));
+  // Pool then: same k as now (fees grow it only slightly), at that price.
+  const poolThen = new Map(
+    stocks.map((s) => {
+      const price = lastBefore.get(s.id, since)?.price ?? s.starting_price;
+      const k = s.aura_reserve * s.share_reserve;
+      return [s.id, { aura_reserve: Math.sqrt(k * price), share_reserve: Math.sqrt(k / price) }];
+    }),
+  );
 
   const out = new Map();
   for (const [id, e] of byUser) {
@@ -128,7 +136,7 @@ function worthAt(db, byUser, stocks, since, delta) {
     let worth = e.u.aura - (d?.aura ?? 0);
     const sharesThen = new Map(e.holdings.map((h) => [h.stock_id, h.shares]));
     for (const [stockId, bought] of d?.shares ?? []) sharesThen.set(stockId, (sharesThen.get(stockId) ?? 0) - bought);
-    for (const [stockId, shares] of sharesThen) if (shares > 1e-9) worth += shares * priceThen.get(stockId);
+    for (const [stockId, shares] of sharesThen) if (shares > 1e-9) worth += liquidationValue(poolThen.get(stockId), shares, config.tradeFee);
     out.set(id, worth);
   }
   return out;
