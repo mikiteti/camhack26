@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS users (
   username      TEXT    NOT NULL UNIQUE COLLATE NOCASE,
   password_hash TEXT    NOT NULL,
   aura          REAL    NOT NULL DEFAULT 1000000 CHECK (aura >= 0),
+  is_bot        INTEGER NOT NULL DEFAULT 0, -- 1 for simulated traders made by src/simulate.js
   created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -109,7 +110,14 @@ export function openDb(dbPath = config.dbPath) {
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA);
+  migrate(db);
   return db;
+}
+
+// Small additive migrations for databases created before a column existed.
+function migrate(db) {
+  const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!userCols.includes('is_bot')) db.exec('ALTER TABLE users ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0');
 }
 
 // Run fn inside a transaction; roll back if it throws.
