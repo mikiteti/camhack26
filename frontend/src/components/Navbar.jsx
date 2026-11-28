@@ -2,7 +2,7 @@ import { IconBriefcase, IconChartLine, IconLogout, IconSparkles, IconTrophy, Ico
 import { useFlash, useRoute, href } from '../lib/hooks.js'
 import { fmtAura } from '../lib/format.js'
 import { useStore } from '../lib/store.jsx'
-import { LOW_AURA, lowAuraQuip, rankFor } from '../lib/fun.js'
+import { rankFor } from '../lib/fun.js'
 import { Button, RankBadge } from './ui.jsx'
 
 function Logo() {
@@ -22,15 +22,12 @@ function Logo() {
 // Net worth (liquid aura + holdings at current prices) up front, liquid aura beside it.
 function AuraPill({ aura, netWorth }) {
   const flash = useFlash(netWorth ?? aura)
-  const low = aura != null && aura < LOW_AURA
   return (
     <span
-      className={`num inline-flex items-center gap-2 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 sm:px-3 ${
-        low ? 'animate-pulse bg-down/15 ring-down/40' : 'bg-aura/10 ring-aura/30'
-      } ${
+      className={`num inline-flex items-center gap-2 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 sm:px-3 bg-aura/10 ring-aura/30 ${
         flash === 'up' ? 'animate-flash-up' : flash === 'down' ? 'animate-flash-down' : ''
       }`}
-      title={`${low ? `${lowAuraQuip}. ` : ''}Net worth: ${fmtAura(netWorth ?? aura)} · Liquid: ${fmtAura(aura)}`}
+      title={`Net worth: ${fmtAura(netWorth ?? aura)} · Liquid: ${fmtAura(aura)}`}
     >
       <IconSparkles size={15} className="text-aura" aria-hidden />
       <span className="flex flex-col leading-tight">
@@ -40,7 +37,7 @@ function AuraPill({ aura, netWorth }) {
       <span className="h-6 w-px bg-aura/25 max-sm:hidden" aria-hidden />
       <span className="flex flex-col leading-tight max-sm:hidden">
         <span className="text-[10px] font-normal uppercase tracking-wide text-ink-400">Liquid</span>
-        <span className={`sm:text-sm ${low ? "text-down" : "text-ink-100"}`}>{fmtAura(aura)}</span>
+        <span className="text-ink-100 sm:text-sm">{fmtAura(aura)}</span>
       </span>
     </span>
   )

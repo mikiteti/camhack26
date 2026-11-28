@@ -401,7 +401,6 @@ function HoldingCard({ h, points, bagholder }) {
           <div className={`num mt-0.5 text-sm ${textFor(h.profit)}`}>
             {fmtSigned(h.profit)} <span className="opacity-80">({fmtPct(h.pct)})</span>
           </div>
-          <Quip className="mt-0.5 block">{pnlQuip(h.pct)}</Quip>
         </div>
         <Sparkline points={withNow(points, h.price)} className="h-10 w-24" />
       </div>
