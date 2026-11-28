@@ -1,0 +1,24 @@
+import { config } from './config.js';
+import { openDb } from './db.js';
+import { seed } from './seed.js';
+import { createApp } from './app.js';
+
+const db = openDb();
+const added = seed(db);
+if (added) console.log(`Listed ${added} new meme stocks`);
+
+// Clear out expired sessions every hour.
+setInterval(() => db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(new Date().toISOString()), 60 * 60 * 1000).unref();
+
+const server = createApp(db).listen(config.port, () => {
+  console.log(`Meme exchange backend listening on http://localhost:${config.port}`);
+});
+
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    server.close(() => {
+      db.close();
+      process.exit(0);
+    });
+  });
+}

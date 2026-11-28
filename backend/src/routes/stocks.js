@@ -1,0 +1,196 @@
+import { Router } from 'express';
+import { transaction } from '../db.js';
+import { config } from '../config.js';
+import { requireAuth } from '../auth.js';
+import { quoteBuy, quoteSell, spotPrice, round, AmmError } from '../amm.js';
+
+const RANGES = {
+  '1h': '-1 hours',
+  '24h': '-1 days',
+  '7d': '-7 days',
+  '30d': '-30 days',
+};
+
+export function stockRoutes(db) {
+  const r = Router();
+  const getStock = db.prepare('SELECT * FROM stocks WHERE symbol = ?');
+
+  const findStock = (req, res) => {
+    const stock = getStock.get(String(req.params.symbol));
+    if (!stock) res.status(404).json({ error: 'No stock with that symbol' });
+    return stock;
+  };
+
+  // List every stock with its current price and 24h change.
+  r.get('/', (_req, res) => {
+    const stocks = db.prepare('SELECT * FROM stocks ORDER BY symbol').all();
+    const price24hAgo = db.prepare(`
+      SELECT price FROM price_history
+      WHERE stock_id = ? AND recorded_at <= datetime('now', '-1 days')
+      ORDER BY recorded_at DESC LIMIT 1`);
+    const firstPrice = db.prepare(
+      'SELECT price FROM price_history WHERE stock_id = ? ORDER BY recorded_at ASC LIMIT 1',
+    );
+    res.json({
+      stocks: stocks.map((s) => {
+        const ref = price24hAgo.get(s.id) ?? firstPrice.get(s.id);
+        return publicStock(s, ref?.price);
+      }),
+    });
+  });
+
+  r.get('/:symbol', (req, res) => {
+    const stock = findStock(req, res);
+    if (stock) res.json({ stock: publicStock(stock) });
+  });
+
+  // Price history for graphs. ?range=1h|24h|7d|30d|all (default 24h)
+  r.get('/:symbol/history', (req, res) => {
+    const stock = findStock(req, res);
+    if (!stock) return;
+    const range = String(req.query.range ?? '24h');
+    if (range !== 'all' && !RANGES[range]) {
+      return res.status(400).json({ error: `range must be one of ${[...Object.keys(RANGES), 'all'].join(', ')}` });
+    }
+    const points =
+      range === 'all'
+        ? db
+            .prepare('SELECT price, recorded_at FROM price_history WHERE stock_id = ? ORDER BY recorded_at')
+            .all(stock.id)
+        : db
+            .prepare(
+              `SELECT price, recorded_at FROM price_history
+               WHERE stock_id = ? AND recorded_at >= datetime('now', ?) ORDER BY recorded_at`,
+            )
+            .all(stock.id, RANGES[range]);
+    res.json({
+      symbol: stock.symbol,
+      range,
+      points: points.map((p) => ({ price: round(p.price), time: toIso(p.recorded_at) })),
+    });
+  });
+
+  // Preview a trade without doing it. ?side=buy|sell&shares=10
+  r.get('/:symbol/quote', (req, res) => {
+    const stock = findStock(req, res);
+    if (!stock) return;
+    const side = req.query.side;
+    const shares = parseShares(req.query.shares);
+    if (side !== 'buy' && side !== 'sell') return res.status(400).json({ error: 'side must be buy or sell' });
+    const q = side === 'buy' ? quoteBuy(stock, shares, config.tradeFee) : quoteSell(stock, shares, config.tradeFee);
+    res.json({ quote: publicQuote(stock, q) });
+  });
+
+  r.post('/:symbol/buy', requireAuth, (req, res) => {
+    const stock = findStock(req, res);
+    if (!stock) return;
+    const shares = parseShares(req.body?.shares);
+
+    const result = transaction(db, () => {
+      const fresh = getStock.get(stock.symbol); // re-read inside the transaction
+      const q = quoteBuy(fresh, shares, config.tradeFee);
+      const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(req.user.id);
+      if (q.aura > aura) throw new AmmError(`Not enough aura: this costs ${round(q.aura, 2)}, you have ${round(aura, 2)}`);
+
+      db.prepare('UPDATE users SET aura = aura - ? WHERE id = ?').run(q.aura, req.user.id);
+      db.prepare(`
+        INSERT INTO holdings (user_id, stock_id, shares, cost_basis) VALUES (?, ?, ?, ?)
+        ON CONFLICT (user_id, stock_id) DO UPDATE SET
+          shares = shares + excluded.shares,
+          cost_basis = cost_basis + excluded.cost_basis,
+          updated_at = datetime('now')`).run(req.user.id, fresh.id, shares, q.aura);
+      return applyTrade(db, req.user.id, fresh, q);
+    });
+    res.json(result);
+  });
+
+  r.post('/:symbol/sell', requireAuth, (req, res) => {
+    const stock = findStock(req, res);
+    if (!stock) return;
+    const shares = parseShares(req.body?.shares);
+
+    const result = transaction(db, () => {
+      const fresh = getStock.get(stock.symbol);
+      const holding = db
+        .prepare('SELECT shares, cost_basis FROM holdings WHERE user_id = ? AND stock_id = ?')
+        .get(req.user.id, fresh.id);
+      const owned = holding?.shares ?? 0;
+      if (shares > owned + 1e-9) throw new AmmError(`You only own ${round(owned)} shares of ${fresh.symbol}`);
+      const q = quoteSell(fresh, shares, config.tradeFee);
+
+      db.prepare('UPDATE users SET aura = aura + ? WHERE id = ?').run(q.aura, req.user.id);
+      const remaining = owned - shares;
+      if (remaining <= 1e-9) {
+        db.prepare('DELETE FROM holdings WHERE user_id = ? AND stock_id = ?').run(req.user.id, fresh.id);
+      } else {
+        // Reduce cost basis proportionally so average cost per share stays the same.
+        db.prepare(`
+          UPDATE holdings SET shares = ?, cost_basis = ?, updated_at = datetime('now')
+          WHERE user_id = ? AND stock_id = ?`).run(
+          remaining,
+          holding.cost_basis * (remaining / owned),
+          req.user.id,
+          fresh.id,
+        );
+      }
+      return applyTrade(db, req.user.id, fresh, q);
+    });
+    res.json(result);
+  });
+
+  return r;
+}
+
+// Shared bookkeeping after a buy or sell: move the pool, log the trade, record the new price.
+function applyTrade(db, userId, stock, q) {
+  db.prepare('UPDATE stocks SET aura_reserve = ?, share_reserve = ? WHERE id = ?').run(
+    q.newAuraReserve,
+    q.newShareReserve,
+    stock.id,
+  );
+  db.prepare(`
+    INSERT INTO trades (user_id, stock_id, side, shares, aura_amount, price_per_share, price_after)
+    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(userId, stock.id, q.side, q.shares, q.aura, q.pricePerShare, q.priceAfter);
+  db.prepare('INSERT INTO price_history (stock_id, price) VALUES (?, ?)').run(stock.id, q.priceAfter);
+  const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(userId);
+  return { trade: publicQuote(stock, q), aura: round(aura, 2) };
+}
+
+function parseShares(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) throw new AmmError('shares must be a positive number');
+  if (Math.round(n * 10000) !== n * 10000) throw new AmmError('shares can have at most 4 decimal places');
+  return n;
+}
+
+export function publicStock(s, referencePrice) {
+  const price = spotPrice(s);
+  const ref = referencePrice ?? s.starting_price;
+  return {
+    id: s.id,
+    symbol: s.symbol,
+    name: s.name,
+    description: s.description,
+    price: round(price),
+    startingPrice: s.starting_price,
+    change24h: round(price - ref),
+    changePercent24h: round(((price - ref) / ref) * 100, 2),
+    sharesInPool: round(s.share_reserve),
+    auraInPool: round(s.aura_reserve, 2),
+  };
+}
+
+function publicQuote(stock, q) {
+  return {
+    symbol: stock.symbol,
+    side: q.side,
+    shares: q.shares,
+    aura: round(q.aura, 2),
+    pricePerShare: round(q.pricePerShare),
+    priceBefore: round(q.priceBefore),
+    priceAfter: round(q.priceAfter),
+    fee: config.tradeFee,
+  };
+}
+
+const toIso = (sqliteTime) => sqliteTime.replace(' ', 'T') + 'Z';
