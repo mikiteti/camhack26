@@ -136,3 +136,18 @@ test('stock list and leaderboard', async () => {
   assert.equal(lb.body.leaderboard[0].rank, 1);
   assert.equal((await api('GET', '/stocks/NOPE')).status, 404);
 });
+
+test('a fresh position is not shown as a loss just because of the fee', async () => {
+  const api = client();
+  await api('POST', '/auth/register', { username: 'feecheck', password: 'secret123' });
+  await api('POST', '/stocks/MEME/buy', { shares: 50 });
+  await api('POST', '/stocks/MEME/buy', { shares: 50 });
+  const { body } = await api('GET', '/portfolio');
+  const h = body.holdings.find((x) => x.symbol === 'MEME');
+  assert.ok(h.profit >= 0, `profit ${h.profit}`);
+  assert.ok(h.feesPaid > 0);
+  assert.ok(h.avgPaid > h.avgCost);
+  await api('POST', '/stocks/MEME/sell', { shares: 40 });
+  const after = (await api('GET', '/portfolio')).body.holdings.find((x) => x.symbol === 'MEME');
+  assert.ok(Math.abs(after.avgCost - h.avgCost) < 1e-3, 'selling keeps the average entry price');
+});

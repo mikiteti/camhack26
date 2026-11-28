@@ -261,7 +261,7 @@ function HoldingCard({ h, points }) {
       </div>
 
       <div className="relative mt-4 grid grid-cols-3 gap-2 border-t border-ink-800 pt-3 text-xs">
-        <Mini label="Avg cost" value={fmtPrice(h.avgCost)} />
+        <Mini label="Bought at" value={fmtPrice(h.avgCost)} />
         <Mini label="Price" value={fmtPrice(h.price)} />
         <Mini label="Share of holdings" value={`${h.weight.toFixed(1)}%`} />
       </div>

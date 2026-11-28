@@ -243,7 +243,7 @@ export function simulate(db, options = {}) {
       size: kind < 0.03 ? r.uni(2, 4) : Math.exp(r.normal() * 0.5), // whales go big
       paperHands: r.next() < 0.3, // sells everything when things look scary
       cash: startAura,
-      holdings: new Map(), // stock index -> { shares, cost }
+      holdings: new Map(), // stock index -> { shares, cost, entry }
       id: 0,
     });
   }
@@ -318,8 +318,9 @@ export function simulate(db, options = {}) {
     if (h) {
       h.shares = round4(h.shares + shares);
       h.cost += q.aura;
+      h.entry += shares * q.priceBefore;
     } else {
-      b.holdings.set(stIdx, { shares, cost: q.aura });
+      b.holdings.set(stIdx, { shares, cost: q.aura, entry: shares * q.priceBefore });
       st.holders.push(b);
     }
     record(b, st, q, t);
@@ -337,6 +338,7 @@ export function simulate(db, options = {}) {
       st.holders.splice(st.holders.indexOf(b), 1);
     } else {
       h.cost *= remaining / h.shares;
+      h.entry *= remaining / h.shares;
       h.shares = remaining;
     }
     record(b, st, q, t);
@@ -438,13 +440,13 @@ export function simulate(db, options = {}) {
   for (const st of stocks) updateStock.run(st.startPrice, st.a, st.s, sqlTime(start), st.id);
   const updateBot = db.prepare('UPDATE users SET aura = ? WHERE id = ?');
   const insertHolding = db.prepare(
-    'INSERT INTO holdings (user_id, stock_id, shares, cost_basis, updated_at) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO holdings (user_id, stock_id, shares, cost_basis, entry_basis, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
   );
   const lastTradeAt = db.prepare('SELECT MAX(created_at) AS at FROM trades WHERE user_id = ? AND stock_id = ?');
   for (const b of bots) {
     updateBot.run(Math.max(0, b.cash), b.id);
     for (const [i, h] of b.holdings) {
-      insertHolding.run(b.id, stocks[i].id, h.shares, h.cost, lastTradeAt.get(b.id, stocks[i].id).at);
+      insertHolding.run(b.id, stocks[i].id, h.shares, h.cost, h.entry, lastTradeAt.get(b.id, stocks[i].id).at);
     }
   }
 

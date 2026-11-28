@@ -10,7 +10,7 @@ export function portfolioRoutes(db) {
     const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(req.user.id);
     const rows = db
       .prepare(`
-        SELECT h.shares, h.cost_basis, s.symbol, s.name, s.aura_reserve, s.share_reserve
+        SELECT h.shares, h.cost_basis, h.entry_basis, s.symbol, s.name, s.aura_reserve, s.share_reserve
         FROM holdings h JOIN stocks s ON s.id = h.stock_id
         WHERE h.user_id = ? ORDER BY s.symbol`)
       .all(req.user.id);
@@ -23,8 +23,12 @@ export function portfolioRoutes(db) {
         shares: round(h.shares),
         price: round(price),
         value: round(value, 2),
-        avgCost: round(h.cost_basis / h.shares),
-        profit: round(value - h.cost_basis, 2),
+        // Gains are measured from the market price when you bought, so a stock that has gone
+        // up since then shows green. Fees and slippage are reported separately.
+        avgCost: round(h.entry_basis / h.shares),
+        profit: round(value - h.entry_basis, 2),
+        avgPaid: round(h.cost_basis / h.shares),
+        feesPaid: round(h.cost_basis - h.entry_basis, 2),
       };
     });
     const holdingsValue = holdings.reduce((sum, h) => sum + h.value, 0);
