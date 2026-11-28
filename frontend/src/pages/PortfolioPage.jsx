@@ -5,8 +5,8 @@
 //   4. Diversity line (how the value is spread across stocks)
 //   5. Your bought stocks (holding cards, sortable)
 //   6. Badges
-//   then recent trades at the bottom. Friends live on their own page (#/friends).
-import { IconArrowsSort, IconAward, IconBriefcase, IconChartBar, IconPackage, IconPhoto, IconShoppingBag, IconSparkles } from '@tabler/icons-react'
+//   then recent trades at the bottom. Other people's portfolios (#/user/<name>) use the same view. Friends live on their own page (#/friends).
+import { IconArrowsSort, IconAward, IconBriefcase, IconChartBar, IconGhost, IconPackage, IconPhoto, IconRobot, IconShoppingBag, IconSparkles } from '@tabler/icons-react'
 import { useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtPct, fmtPrice, fmtShares, fmtSigned, timeAgo } from '../lib/format.js'
@@ -17,6 +17,7 @@ import { useHistories } from '../components/market.jsx'
 import { AchievementGrid } from '../components/Achievements.jsx'
 import { DiversityLine } from '../components/DiversityLine.jsx'
 import { DailyCard } from '../components/DailyCard.jsx'
+import { NetWorthChart } from '../components/NetWorthChart.jsx'
 import { EMPTY, LOW_AURA, lowAuraQuip, pnlQuip, rankFor } from '../lib/fun.js'
 import { Button, Card, Change, MemeAvatar, MemeTag, Quip, RankBadge, SectionTitle, Skeleton, textFor } from '../components/ui.jsx'
 
@@ -31,14 +32,12 @@ const SORTS = [
 ]
 
 export function PortfolioPage() {
-  const { user, portfolio: p, stocks, me, openAuth } = useStore()
-  const [sort, setSort] = useState('value')
+  const { user, portfolio: p, me, openAuth } = useStore()
   const [showCard, setShowCard] = useState(false)
   // Badges change when you trade (aura changes) or make friends; refresh on those and every 30 s.
   const achievements = usePoll(() => (user ? api.achievements().then((d) => d.achievements) : Promise.resolve(null)), 30000, [user?.id, p?.aura])
   // Trades only change when you trade, which always changes your aura.
   const trades = usePoll(() => (user ? api.trades(8).then((d) => d.trades) : Promise.resolve(null)), 15000, [user?.id, p?.aura])
-  const histories = useHistories(p?.holdings.map((h) => h.symbol) ?? [])
 
   if (user === undefined) return null
   if (!user) {
@@ -56,6 +55,73 @@ export function PortfolioPage() {
       </div>
     )
   }
+
+  return (
+    <PortfolioView
+      own
+      username={user.username}
+      p={p}
+      trades={trades.data}
+      achievements={achievements.data}
+      rankStats={me}
+      action={
+        p && (
+          <button
+            onClick={() => setShowCard(true)}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-ink-800 px-2.5 py-0.5 text-xs text-ink-100 ring-1 ring-ink-600 transition hover:ring-accent"
+          >
+            <IconPhoto size={13} /> Today's card
+          </button>
+        )
+      }
+    >
+      {showCard && p && <DailyCard user={user} me={me} portfolio={p} onClose={() => setShowCard(false)} />}
+    </PortfolioView>
+  )
+}
+
+// Anyone's portfolio, laid out like your own: #/user/<username>. Portfolios are public.
+export function UserPage({ username }) {
+  const { user } = useStore()
+  const isMe = user && user.username.toLowerCase() === username.toLowerCase()
+  const profile = usePoll(() => (isMe ? Promise.resolve(null) : api.user(username)), 15000, [username, isMe])
+  if (isMe) return <PortfolioPage />
+  if (profile.error) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-24 text-center">
+        <IconGhost size={64} stroke={1.5} className="mx-auto text-ink-400" />
+        <h1 className="mt-4 text-2xl font-semibold tracking-tight">
+          {profile.error.status === 404 ? `No one called @${username}` : 'Couldn’t load this portfolio'}
+        </h1>
+        <a href={href.leaderboard} className="mt-4 inline-block text-accent hover:underline">
+          Back to the leaderboard
+        </a>
+      </div>
+    )
+  }
+  const d = profile.data
+  return (
+    <PortfolioView
+      username={d?.user.username ?? username}
+      isBot={d?.user.isBot}
+      p={d?.portfolio}
+      trades={d?.trades}
+      rankStats={d?.stats}
+      action={
+        d && (
+          <span className="text-xs">
+            #{d.stats.rank} of {d.stats.of.toLocaleString('en-GB')} by net worth{d.user.isBot ? ' (bots included)' : ''}
+          </span>
+        )
+      }
+    />
+  )
+}
+
+function PortfolioView({ own = false, username, isBot = false, p, trades, achievements, rankStats, action, children }) {
+  const { stocks } = useStore()
+  const [sort, setSort] = useState('value')
+  const histories = useHistories(p?.holdings.map((h) => h.symbol) ?? [])
 
   // Enrich holdings with the 24h move from the live stock list and their share of the bag.
   const dayBySymbol = Object.fromEntries((stocks ?? []).map((s) => [s.symbol, s.changePercent24h]))
@@ -80,19 +146,15 @@ export function PortfolioPage() {
       {/* 1. Your holdings */}
       <header>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-3xl font-semibold tracking-tight">Your holdings</h1>
-          <RankBadge rank={rankFor(me)} />
+          <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight">
+            {own ? 'Your holdings' : `@${username}`}
+            {isBot && <IconRobot size={24} className="text-ink-400" aria-label="bot" />}
+          </h1>
+          <RankBadge rank={rankFor(rankStats)} />
         </div>
         <p className="mt-1 flex flex-wrap items-center gap-3 text-sm text-ink-400">
-          {p ? `${holdings.length} ${holdings.length === 1 ? 'meme' : 'memes'} · @${user.username}` : 'Loading…'}
-          {p && (
-            <button
-              onClick={() => setShowCard(true)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-ink-800 px-2.5 py-0.5 text-xs text-ink-100 ring-1 ring-ink-600 transition hover:ring-accent"
-            >
-              <IconPhoto size={13} /> Today's card
-            </button>
-          )}
+          {p ? `${holdings.length} ${holdings.length === 1 ? 'meme' : 'memes'}${own ? ` · @${username}` : ''}` : 'Loading…'}
+          {action}
         </p>
       </header>
 
@@ -114,7 +176,7 @@ export function PortfolioPage() {
           {lowAura && <Quip className="mt-1 block text-sm">{lowAuraQuip}</Quip>}
           {p && p.netWorth > 0 && (
             <div className="mt-3 border-t border-ink-800 pt-3 text-xs text-ink-400">
-              Cash is <span className="num font-medium text-ink-100">{((p.aura / p.netWorth) * 100).toFixed(1)}%</span> of your net worth
+              Cash is <span className="num font-medium text-ink-100">{((p.aura / p.netWorth) * 100).toFixed(1)}%</span> of {own ? 'your' : 'their'} net worth
             </div>
           )}
         </BigStat>
@@ -125,7 +187,7 @@ export function PortfolioPage() {
               <IconBriefcase size={14} className="inline -mt-0.5" /> Holdings if sold
             </>
           }
-          hint={holdings.length ? 'What you’d get if you sold everything now' : 'Nothing held yet'}
+          hint={holdings.length ? (own ? 'What you’d get if you sold everything now' : 'What selling everything now would pay') : 'Nothing held yet'}
           loading={!p}
           glow={totalProfit < 0 ? 'from-down-deep/40' : 'from-brand-deep/30'}
         >
@@ -147,6 +209,9 @@ export function PortfolioPage() {
           )}
         </BigStat>
       </div>
+
+      {/* Net worth over time */}
+      <NetWorthChart username={username} />
 
       {/* 4. Diversity line */}
       {p && holdings.length > 0 && (
@@ -188,7 +253,7 @@ export function PortfolioPage() {
             )
           }
         >
-          Your stocks
+          {own ? 'Your stocks' : 'Stocks'}
         </SectionTitle>
 
         {!p ? (
@@ -200,12 +265,16 @@ export function PortfolioPage() {
         ) : holdings.length === 0 ? (
           <Card className="px-6 py-16 text-center">
             <IconPackage size={44} stroke={1.5} className="mx-auto text-ink-400" />
-            <p className="mt-3 font-medium">You don’t own any shares yet</p>
-            <p className="mt-1 text-sm text-ink-400">Explore the market to find a meme you’d like to buy.</p>
-            <Quip className="mt-2 block text-sm">{EMPTY.holdings}</Quip>
-            <a href={href.market} className="mt-5 inline-block">
-              <Button>Browse the market</Button>
-            </a>
+            <p className="mt-3 font-medium">{own ? 'You don’t own any shares yet' : `@${username} doesn’t own any shares`}</p>
+            {own && (
+              <>
+                <p className="mt-1 text-sm text-ink-400">Explore the market to find a meme you’d like to buy.</p>
+                <Quip className="mt-2 block text-sm">{EMPTY.holdings}</Quip>
+                <a href={href.market} className="mt-5 inline-block">
+                  <Button>Browse the market</Button>
+                </a>
+              </>
+            )}
           </Card>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -217,33 +286,37 @@ export function PortfolioPage() {
       </section>
 
       {/* 6. Badges */}
-      <section>
-        <SectionTitle
-          aside={
-            achievements.data && (
-              <span className="text-sm text-ink-400">
-                <IconAward size={14} className="inline -mt-0.5" /> {achievements.data.filter((a) => a.unlocked).length}/{achievements.data.length} unlocked
-              </span>
-            )
-          }
-        >
-          Badges
-        </SectionTitle>
-        <AchievementGrid items={achievements.data} />
-      </section>
+      {own && (
+        <section>
+          <SectionTitle
+            aside={
+              achievements && (
+                <span className="text-sm text-ink-400">
+                  <IconAward size={14} className="inline -mt-0.5" /> {achievements.filter((a) => a.unlocked).length}/{achievements.length} unlocked
+                </span>
+              )
+            }
+          >
+            Badges
+          </SectionTitle>
+          <AchievementGrid items={achievements} />
+        </section>
+      )}
 
       {/* Recent trades */}
       <section>
         <SectionTitle>Recent trades</SectionTitle>
         <Card className="divide-y divide-ink-800">
-          {!trades.data ? (
+          {!trades ? (
             <div className="p-4">
               <Skeleton className="h-10" />
             </div>
-          ) : trades.data.length === 0 ? (
-            <p className="px-5 py-8 text-center text-sm text-ink-400">You haven’t bought or sold any shares yet.</p>
+          ) : trades.length === 0 ? (
+            <p className="px-5 py-8 text-center text-sm text-ink-400">
+              {own ? 'You haven’t bought or sold any shares yet.' : `@${username} hasn’t traded yet.`}
+            </p>
           ) : (
-            trades.data.map((t) => (
+            trades.map((t) => (
               <div key={t.id} className="flex items-center gap-3 px-4 py-3">
                 <MemeAvatar symbol={t.symbol} size="sm" />
                 <div className="min-w-0 flex-1 text-sm">
@@ -267,7 +340,7 @@ export function PortfolioPage() {
         </Card>
       </section>
 
-      {showCard && p && <DailyCard user={user} me={me} portfolio={p} onClose={() => setShowCard(false)} />}
+      {children}
     </div>
   )
 }

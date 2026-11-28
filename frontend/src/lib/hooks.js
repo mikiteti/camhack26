@@ -52,6 +52,7 @@ export function useRoute() {
   if (parts[0] === 'stock' && parts[1]) return { page: 'stock', symbol: parts[1].toUpperCase() }
   if (parts[0] === 'portfolio') return { page: 'portfolio' }
   if (parts[0] === 'leaderboard') return { page: 'leaderboard' }
+  if (parts[0] === 'user' && parts[1]) return { page: 'user', username: decodeURIComponent(parts[1]) }
   if (parts[0] === 'friends') return { page: 'friends' }
   if (parts[0] === 'play') return { page: 'play' }
   return { page: 'market' }
@@ -62,6 +63,7 @@ export const href = {
   stock: (symbol) => `#/stock/${symbol}`,
   portfolio: '#/portfolio',
   leaderboard: '#/leaderboard',
+  user: (username) => `#/user/${encodeURIComponent(username)}`,
   friends: '#/friends',
   play: '#/play',
 }

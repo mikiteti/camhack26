@@ -31,6 +31,8 @@ Errors always look like `{ "error": "human readable message" }`.
 | GET | `/portfolio` | 🔒 | Your aura, holdings, profit and net worth |
 | GET | `/trades` | 🔒 | Your recent trades |
 | GET | `/leaderboard` | | Traders ranked by net worth, 24h/7d gain, return, trades, volume or best pick |
+| GET | `/users/:username` | | Anyone's portfolio: stats, holdings, recent trades |
+| GET | `/users/:username/networth?range=` | | Net worth over time (1h, 24h, 7d, 30d, all) |
 | GET | `/friends` | 🔒 | Your friends and pending requests |
 | POST | `/friends/requests` | 🔒 | Send a friend request by username |
 | POST | `/friends/requests/:id/accept` | 🔒 | Accept a request sent to you |
@@ -272,6 +274,27 @@ measured by what it would sell for now.
   } ],
   "me": { "rank": 1, "username": "miki", "...": "same fields" }
 }
+```
+
+### `GET /users/:username`
+Anyone's portfolio is public. Same shapes as `/portfolio` and `/trades` (last 20), plus their stats
+from the leaderboard and their rank by net worth (among people, or among everyone for a bot).
+```json
+{
+  "user": { "username": "alice", "isBot": false, "isMe": false, "joinedAt": "2026-11-28 14:46:56" },
+  "stats": { "rank": 3, "of": 12, "netWorth": 1012345.67, "change24h": 1234.5, "returnPct": 1.23, "buys": 4, "sells": 1, "...": "same fields as a leaderboard row" },
+  "portfolio": { "aura": 0, "holdingsValue": 0, "netWorth": 0, "holdings": [] },
+  "trades": [ { "id": 1, "symbol": "MEME", "side": "buy", "shares": 10, "aura_amount": 350.1, "price_per_share": 35.01, "price_after": 35.02, "created_at": "2026-11-28 14:47:01" } ]
+}
+```
+
+### `GET /users/:username/networth?range=24h`
+Net worth over time for charts, `range` = `1h`, `24h`, `7d`, `30d` or `all` (since they joined).
+121 points: 120 evenly spaced, then now. Rebuilt from the trade log and price history, with holdings at
+what they would have sold for at each moment, so the last point is today's net worth and the first-to-last
+change matches the leaderboard's `change24h` / `change7d`.
+```json
+{ "username": "alice", "range": "24h", "points": [ { "time": "2026-11-27T15:00:00.000Z", "value": 1000000 } ] }
 ```
 
 ### `GET /health`
