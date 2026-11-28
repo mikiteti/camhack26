@@ -87,9 +87,11 @@ Symbols are case-insensitive (`wifi` = `WIFI`). There are 63 seeded stocks (Wifi
   "description": "Tracks whether the wifi works when you actually need it.",
   "price": 35, "startingPrice": 35,
   "change24h": 0, "changePercent24h": 0,
-  "sharesInPool": 1000000, "maxTradeShares": 50000, "auraInPool": 35000000
+  "sharesInPool": 1000000, "maxTradeShares": 50000, "auraInPool": 35000000,
+  "totalShares": 1000000, "marketCap": 35000000
 } ] }
 ```
+`totalShares` is every share in existence (in the pool plus held by traders); `marketCap` is `price × totalShares`.
 
 ### `GET /stocks/:symbol`
 → `{ "stock": { ...same shape as above } }`. `404` if the symbol doesn't exist.

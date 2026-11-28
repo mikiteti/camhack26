@@ -132,6 +132,8 @@ test('stock list and leaderboard', async () => {
   const list = await api('GET', '/stocks');
   assert.ok(list.body.stocks.length >= 3);
   assert.ok(list.body.stocks.some((s) => s.name === 'Shark Panic Index'));
+  for (const s of list.body.stocks) assert.ok(Math.abs(s.marketCap - s.price * s.totalShares) < s.marketCap * 1e-4 + 1);
+  assert.ok(list.body.stocks.every((s) => s.totalShares >= s.sharesInPool));
   const lb = await api('GET', '/leaderboard');
   assert.equal(lb.body.leaderboard[0].rank, 1);
   assert.equal((await api('GET', '/stocks/NOPE')).status, 404);
