@@ -155,7 +155,7 @@ export function StockPage({ symbol }) {
         {/* right: ticket + position */}
         <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           {stock ? (
-            <TradeTicket stock={stock} owned={holding?.shares ?? 0} avgCost={holding?.avgCost ?? null} onTraded={onTraded} />
+            <TradeTicket stock={stock} owned={holding?.shares ?? 0} onTraded={onTraded} />
           ) : (
             <Skeleton className="h-[520px] rounded-card" />
           )}
