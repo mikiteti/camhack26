@@ -87,9 +87,10 @@ const timeFmt = (range) =>
 const MINUTE = 60_000
 
 // Plays a chart's whole history. The line always fills the chart's width, and the replayed time runs
-// linearly from listing to now, so the history already drawn is squashed to the left as it goes. Everything moves continuously: the tip is
-// interpolated between data points, the price axis only ever widens, and the line's colour drifts
-// towards red while the price falls and back towards green while it rises.
+// from listing to now at a steady pace (easing in at the start and out at the end), so the history
+// already drawn is squashed to the left as it goes. Everything moves continuously: the tip is
+// interpolated between data points and the price axis only ever widens. The line keeps one colour
+// throughout: the colour the whole history ends up with (green if it ends up, red if down).
 // `loadAll` returns all points; `onDone` runs at the end (e.g. switch the range to ALL).
 // Returns { playing, points, end, domain, color, start, stop }; `points` is what to draw right now.
 export function useTimelapse(loadAll, onDone, durationMs = 7000) {
@@ -136,14 +137,13 @@ export function useTimelapse(loadAll, onDone, durationMs = 7000) {
     let shown = 1 // points with ts <= the tip
     let lo = ps[0]
     let hi = ps[0]
-    let green = null // 1 = fully green, 0 = fully red
+    const color = trendColor(all)
     const begin = performance.now()
-    let last = begin
     const tick = (now) => {
       if (run.current !== me) return
-      // replayed time runs linearly: every second of the animation covers the same stretch of history
+      // replayed time runs at a steady pace in the middle, easing in and out at the ends
       const f = Math.min(1, (now - begin) / durationMs)
-      const end = t0 + total * f
+      const end = t0 + total * easeInOutLinear(f)
       while (shown < ts.length && ts[shown] <= end) shown++
       const visible = all.slice(0, shown)
       const tip = priceAt(end)
@@ -156,16 +156,7 @@ export function useTimelapse(loadAll, onDone, durationMs = 7000) {
       const mid = (lo + hi) / 2
       const minSpan = Math.abs(mid) * 0.04 || 1
       const domain = { t0, t1: Math.max(end, t0 + MINUTE), lo: Math.min(lo, mid - minSpan / 2), hi: Math.max(hi, mid + minSpan / 2) }
-      // colour follows the slope, not the level: red while the line is going down right now,
-      // green while it goes up (slope over the last 3% of what's on screen), eased over ~0.5s
-      const back = priceAt(end - (end - t0) * 0.03)
-      const trend = back ? (tip - back) / back : 0
-      // going down → red, going up → green; a flat stretch keeps the colour it has
-      const target = trend > 1e-5 ? 1 : trend < -1e-5 ? 0 : green ?? 1
-      const dt = now - last
-      last = now
-      green = green == null ? target : green + (target - green) * (1 - Math.exp(-dt / 500))
-      setFrame({ points: visible, end, domain, color: mixTrend(green) })
+      setFrame({ points: visible, end, domain, color })
       if (f < 1) raf.current = requestAnimationFrame(tick)
       else {
         setFrame(null)
@@ -192,9 +183,14 @@ export function useTimelapse(loadAll, onDone, durationMs = 7000) {
   }
 }
 
-// 1 → the theme's green, 0 → its red, in between a blend.
-const mixTrend = (green) =>
-  `color-mix(in oklab, ${UP} ${(green * 100).toFixed(1)}%, ${DOWN})`
+// Progress 0..1 → 0..1: speeds up over the first `ramp`, constant speed in the middle, slows down
+// over the last `ramp` (a trapezoid speed profile, so the middle is truly linear).
+function easeInOutLinear(f, ramp = 0.15) {
+  const v = 1 / (1 - ramp) // top speed
+  if (f < ramp) return (v * f * f) / (2 * ramp)
+  if (f > 1 - ramp) return 1 - (v * (1 - f) ** 2) / (2 * ramp)
+  return v * (f - ramp / 2)
+}
 
 // The ▶ button that sits next to the range buttons.
 export function TimelapseButton({ timelapse }) {
