@@ -66,6 +66,9 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
   // Max on the dump side sells an exact number of shares (your whole position, or the per-trade
   // limit), so nothing is left behind. Typing a number switches back to selling by aura.
   const [exactShares, setExactShares] = useState(null);
+  // Which preset button was pressed (0.1, 0.25, 0.5 or "max"). Highlighting goes by this, not by
+  // the amount, because the per-trade limit can make several presets land on the same amount.
+  const [picked, setPicked] = useState(null);
   const debounced = useDebounced(
     validAmount ? (!isBuy && exactShares ? `shares:${exactShares}` : `${side}:${amount}`) : null,
     250,
@@ -99,6 +102,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
 
   useEffect(() => setTradeError(null), [side, input]);
   useEffect(() => setExactShares(null), [side, stock.symbol, owned]);
+  useEffect(() => setPicked(null), [side, stock.symbol]);
 
   // Dump side: what your position is worth if sold now, and the most one trade can sell.
   const maxSellShares = Math.min(owned, stock.maxTradeShares ?? owned);
@@ -191,6 +195,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
             onChange={(e) => {
               setInput(e.target.value);
               setExactShares(null);
+              setPicked(null);
             }}
             className="num w-full min-w-0 bg-transparent py-3.5 pl-1 pr-4 text-2xl font-semibold outline-none"
             aria-label={isBuy ? "Aura to spend" : "Aura to get back"}
@@ -203,6 +208,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
           // A share of your balance or position, never more than one trade allows.
           const base = isBuy ? aura : positionValue;
           const value = Math.min(Math.floor(base * n * 100) / 100, maxAmount);
+          const capped = user && Math.floor(base * n * 100) / 100 > maxAmount;
           return (
             <button
               key={n}
@@ -211,9 +217,11 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
                 if (!user) return openAuth("register");
                 setInput(String(value));
                 setExactShares(null);
+                setPicked(n);
               }}
+              title={capped ? `${n * 100}% is more than one trade allows, so this is capped at ${fmtAura(maxAmount)}` : undefined}
               className={`num cursor-pointer rounded-xl py-2 text-sm ring-1 transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                user && amount === value
+                user && picked === n
                   ? "bg-ink-700 text-ink-100 ring-ink-500"
                   : "bg-ink-800/60 text-ink-300 ring-ink-700 hover:text-ink-100"
               }`}
@@ -227,6 +235,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
             if (!user) return openAuth("register");
             setInput(String(maxAmount || 0));
             setExactShares(!isBuy && maxSellShares > 0 ? maxSellShares : null);
+            setPicked("max");
           }}
           disabled={user && !maxAmount}
           className="cursor-pointer rounded-xl bg-accent-soft py-2 text-sm font-semibold text-accent ring-1 ring-accent/30 transition hover:bg-accent hover:text-ink-950 disabled:cursor-not-allowed disabled:opacity-40"
@@ -239,6 +248,16 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
           Max
         </button>
       </div>
+      {user && typeof picked === "number" && Math.floor((isBuy ? aura : positionValue) * picked * 100) / 100 > maxAmount && (
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-ink-400">
+          <IconInfoCircle size={13} className="mt-0.5 shrink-0" />
+          <span>
+            {picked * 100}% of your {isBuy ? "balance" : "position"} would be{" "}
+            {fmtAura(Math.floor((isBuy ? aura : positionValue) * picked * 100) / 100)}, but one trade can move at most{" "}
+            {fmtAura(maxAmount)}, so it’s capped there.
+          </span>
+        </p>
+      )}
 
       {/* live quote */}
       <div className="mt-5 space-y-2.5 rounded-2xl bg-ink-950/60 p-4 text-sm ring-1 ring-ink-800">
