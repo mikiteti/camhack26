@@ -141,7 +141,8 @@ export function StockPage({ symbol }) {
             <Card className="p-5">
               <h2 className="font-semibold">About {stock.name}</h2>
               <p className="mt-2 text-ink-300">{stock.description}</p>
-              <dl className="mt-5 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+              <dl className="mt-5 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+                <Stat label="Market cap" value={fmtAura(stock.marketCap)} />
                 <Stat label="Listing price" value={fmtPrice(stock.startingPrice)} />
                 <Stat label="Aura in pool" value={fmtAura(stock.auraInPool)} />
                 <Stat label="Shares in pool" value={fmtShares(stock.sharesInPool)} />

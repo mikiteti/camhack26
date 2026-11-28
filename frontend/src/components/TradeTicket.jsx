@@ -1,4 +1,4 @@
-// #2 Buy / Sell ticket with a live quote from GET /stocks/:symbol/quote.
+// #2 Pump (buy) / Dump (sell) ticket with a live quote from GET /stocks/:symbol/quote.
 import { IconCash, IconInfoCircle, IconRocket } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { api, cachedHistory, maxBuyAura } from '../lib/api.js'
@@ -125,7 +125,7 @@ export function TradeTicket({ stock, owned = 0, avgCost = null, onTraded }) {
       })
       setCelebrate({
         key: Date.now(),
-        text: `${isBuy ? 'Bought' : 'Sold'} ${fmtShares(res.trade.shares)} ${stock.symbol}`,
+        text: `${isBuy ? 'Pumped' : 'Dumped'} ${fmtShares(res.trade.shares)} ${stock.symbol}`,
         aura: res.trade.aura,
       })
       onTraded?.(res)
@@ -151,7 +151,7 @@ export function TradeTicket({ stock, owned = 0, avgCost = null, onTraded }) {
               side === s ? (s === 'buy' ? 'bg-up text-ink-950' : 'bg-down text-white') : 'text-ink-400 hover:text-ink-100'
             }`}
           >
-            {s === 'buy' ? 'Buy' : 'Sell'}
+            {s === 'buy' ? 'Pump' : 'Dump'}
           </button>
         ))}
       </div>
@@ -159,7 +159,7 @@ export function TradeTicket({ stock, owned = 0, avgCost = null, onTraded }) {
       {/* amount */}
       <label className="mt-5 block">
         <div className="flex items-baseline justify-between text-xs text-ink-400">
-          <span>{isBuy ? 'Aura to spend' : 'Shares to sell'}</span>
+          <span>{isBuy ? 'Aura to pump in' : 'Shares to dump'}</span>
           {user && (
             <span>
               {isBuy ? (
@@ -290,8 +290,8 @@ export function TradeTicket({ stock, owned = 0, avgCost = null, onTraded }) {
           : busy
             ? 'Placing trade…'
             : isBuy
-              ? `Buy ${stock.symbol}${validAmount ? ` for ${fmtAura(amount)}` : ''}`
-              : `Sell ${validAmount ? fmtShares(amount) : ''} ${stock.symbol}`}
+              ? `Pump ${stock.symbol}${validAmount ? ` for ${fmtAura(amount)}` : ''}`
+              : `Dump ${validAmount ? fmtShares(amount) : ''} ${stock.symbol}`}
       </Button>
 
       {celebrate && (

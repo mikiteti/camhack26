@@ -37,10 +37,10 @@ export function MarketPage() {
         <div className="flex flex-col justify-between gap-6 rounded-card bg-ink-900 p-6 ring-1 ring-ink-700 sm:p-8">
           <div>
             <h1 className="text-3xl font-semibold leading-tight tracking-tight text-balance">
-              Buy and sell <span className="text-accent">meme shares</span>
+              Pump and dump <span className="text-accent">meme shares</span>
             </h1>
             <p className="mt-3 text-ink-300">
-              Trades use aura. Buying raises a meme’s share price, and selling lowers it.
+              Trades use aura. Pumping (buying) raises a meme’s share price, and dumping (selling) lowers it.
             </p>
           </div>
           {user ? (

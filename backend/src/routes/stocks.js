@@ -13,7 +13,9 @@ const RANGES = {
 
 export function stockRoutes(db) {
   const r = Router();
-  const getStock = db.prepare('SELECT * FROM stocks WHERE symbol = ?');
+  // `held`: shares owned by traders. Together with the pool's shares, that's every share in existence.
+  const HELD = '(SELECT COALESCE(SUM(h.shares), 0) FROM holdings h WHERE h.stock_id = stocks.id) AS held';
+  const getStock = db.prepare(`SELECT *, ${HELD} FROM stocks WHERE symbol = ?`);
   const lastPriceADayAgo = db.prepare(`
     SELECT price FROM price_history
     WHERE stock_id = ? AND recorded_at <= datetime('now', '-1 days')
@@ -30,7 +32,7 @@ export function stockRoutes(db) {
 
   // List every stock with its current price and 24h change.
   r.get('/', (_req, res) => {
-    const stocks = db.prepare('SELECT * FROM stocks ORDER BY symbol').all();
+    const stocks = db.prepare(`SELECT *, ${HELD} FROM stocks ORDER BY symbol`).all();
     res.json({ stocks: stocks.map((s) => publicStock(s, price24hAgo(s.id))) });
   });
 
@@ -205,6 +207,9 @@ export function publicStock(s, referencePrice) {
     sharesInPool: round(s.share_reserve),
     maxTradeShares: Math.floor(s.share_reserve * config.maxTradeShare * 10_000) / 10_000,
     auraInPool: round(s.aura_reserve, 2),
+    // Total valuation: today's price times every share in existence (in the pool plus held by traders).
+    totalShares: round(s.share_reserve + (s.held ?? 0)),
+    marketCap: round(price * (s.share_reserve + (s.held ?? 0)), 2),
   };
 }
 

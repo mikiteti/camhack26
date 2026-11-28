@@ -60,14 +60,14 @@ export function TickerTape({ stocks }) {
 
 // ---------- #7 Market stats strip ----------
 export function StatsStrip({ stocks }) {
-  const total = stocks?.reduce((sum, s) => sum + s.auraInPool, 0) ?? 0
+  const total = stocks?.reduce((sum, s) => sum + s.marketCap, 0) ?? 0
   const sorted = stocks ? [...stocks].sort((a, b) => Math.abs(b.changePercent24h) - Math.abs(a.changePercent24h)) : []
   const biggest = sorted[0]
   const up = stocks?.filter((s) => s.changePercent24h > 0).length ?? 0
   const down = stocks?.filter((s) => s.changePercent24h < 0).length ?? 0
 
   const stats = [
-    { label: 'Aura in pools', value: <span className="num">{fmtCompact(total)}</span> },
+    { label: 'Total market cap', value: <span className="num">{fmtCompact(total)}</span> },
     {
       label: 'Biggest mover',
       value: biggest ? (
@@ -257,6 +257,7 @@ function readHodl() {
 
 const TABS = [
   { id: 'all', label: 'All' },
+  { id: 'cap', label: 'Market cap' },
   { id: 'gainers', label: 'Top gainers' },
   { id: 'losers', label: 'Top losers' },
   { id: 'cheap', label: 'Cheapest' },
@@ -311,6 +312,7 @@ function Row({ s, points, starred, onStar }) {
           <Change pct={s.changePercent24h} className="text-xs" />
         </div>
       </td>
+      <td className="num hidden py-3 pr-3 text-right text-ink-300 lg:table-cell">{fmtCompact(s.marketCap)}</td>
       <td className="hidden py-3 pr-3 sm:table-cell">
         <div className="flex justify-center">
           <Sparkline points={withNow(points, s.price)} />
@@ -356,6 +358,7 @@ export function MarketList({ stocks }) {
   if (tab === 'gainers') rows = rows.sort((a, b) => b.changePercent24h - a.changePercent24h)
   if (tab === 'losers') rows = rows.sort((a, b) => a.changePercent24h - b.changePercent24h)
   if (tab === 'cheap') rows = rows.sort((a, b) => a.price - b.price)
+  if (tab === 'cap') rows = rows.sort((a, b) => b.marketCap - a.marketCap)
   if (tab === 'hodl') rows = rows.filter((s) => hodl.has(s.symbol))
   if (tab === 'all') rows = rows.sort((a, b) => a.symbol.localeCompare(b.symbol))
   const q = query.trim().toLowerCase()
@@ -407,6 +410,7 @@ export function MarketList({ stocks }) {
               <th className="w-10 py-3 pl-4 sm:pl-5" />
               <th className="py-3 pr-3 text-left font-medium">Meme</th>
               <th className="py-3 pr-3 text-right font-medium">Price</th>
+              <th className="hidden py-3 pr-3 text-right font-medium lg:table-cell">Market cap</th>
               <th className="hidden py-3 pr-3 text-center font-medium sm:table-cell">24h</th>
               <th className="hidden py-3 pr-3 text-right font-medium sm:table-cell">Change</th>
               <th className="hidden py-3 pr-5 md:table-cell" />
@@ -416,7 +420,7 @@ export function MarketList({ stocks }) {
             {!stocks &&
               [0, 1, 2, 3].map((i) => (
                 <tr key={i} className="border-t border-ink-800">
-                  <td colSpan={6} className="px-5 py-3">
+                  <td colSpan={7} className="px-5 py-3">
                     <Skeleton className="h-10" />
                   </td>
                 </tr>
@@ -426,7 +430,7 @@ export function MarketList({ stocks }) {
             ))}
             {stocks && rows.length === 0 && (
               <tr className="border-t border-ink-800">
-                <td colSpan={6} className="px-5 py-10 text-center text-sm text-ink-400">
+                <td colSpan={7} className="px-5 py-10 text-center text-sm text-ink-400">
                   {q ? (
                     <>No memes match “{query.trim()}”.</>
                   ) : tab === 'hodl' ? (
