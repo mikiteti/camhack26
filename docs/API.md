@@ -43,6 +43,15 @@ Errors always look like `{ "error": "human readable message" }`.
 | GET | `/messages?with=username` | 🔒 | Conversation with one friend |
 | GET | `/social/inbox` | 🔒 | Reactions to your trades + messages to you |
 | POST | `/social/inbox/read` | 🔒 | Mark your inbox as read |
+| GET | `/friends/board` | 🔒 | You + friends ranked by net worth |
+| GET | `/achievements?user=` | 🔒 | Your (or a friend's) badges |
+| GET | `/game/profile?user=` | 🔒 | XP, level, streak, best Brainrot score (you or a friend) |
+| GET | `/game/quiz` | 🔒 | 10 random Brainrot Test questions |
+| POST | `/game/quiz` | 🔒 | Submit answers, get your Brainrot score |
+| POST | `/game/daily` | 🔒 | Claim today's reward (streak, XP, aura) |
+| GET | `/game/quests` | 🔒 | Today's three quests with progress |
+| POST | `/game/quests/:id/claim` | 🔒 | Claim a finished quest's XP |
+| GET | `/game/leaderboard` | 🔒 | You + friends by XP, with Brainrot scores |
 | GET | `/health` | | Health check |
 
 ## Auth
@@ -180,6 +189,57 @@ Reactions to your trades and messages sent to you, newest first, plus how many a
 
 ### `POST /social/inbox/read`
 Marks every reaction and message in your inbox as read. → `{ "ok": true }`
+
+### `GET /friends/board`
+You and your accepted friends, highest net worth first.
+```json
+{ "board": [ { "id": 1, "username": "alice", "isMe": true, "netWorth": 1012345.67, "pnl": 12345.67,
+  "pnlPercent": 1.23, "buys": 4, "sells": 1 } ] }
+```
+
+### `GET /achievements?user=bob`
+Badges worked out from activity (nothing extra is stored). Leave out `user` for your own; friends only otherwise (`403`).
+```json
+{ "username": "bob", "achievements": [
+  { "id": "whale", "unlocked": true, "unlockedAt": "2026-11-28T13:00:00Z", "detail": "$WIFI" },
+  { "id": "bought_top", "unlocked": false, "unlockedAt": null, "detail": null } ] }
+```
+Ids: `first_trade` (any trade), `whale` (one trade of 100,000+ aura), `bought_top` (bought within 3% of the day's high, then it fell 10%), `sold_bottom` (sold within 3% of the low, then it rose 10%), `down_bad` (holding 90% below your average cost), `paper_hands` (sold within 5 minutes of buying), `diamond_hands` (a holding untouched for a day), `night_owl` (traded 3–4am UTC), `grim_reaper` (gave 5 RIP reactions), `social_butterfly` (3+ friends).
+
+## Game 🔒
+
+A game layer on top of trading. XP is worked out from activity (nothing is stored for trades, reactions or messages):
+**10 XP per trade, 2 per reaction given, 3 per message sent**, plus XP from the Brainrot Test, daily rewards and quests.
+Level *n* needs `50·n·(n−1)` XP in total (level 2 at 100, level 3 at 300, level 4 at 600…).
+
+### `GET /game/profile?user=bob`
+Leave out `user` for your own; friends only otherwise (`403`).
+```json
+{ "profile": { "username": "alice", "xp": 340, "level": 3, "levelXp": 40, "levelSize": 300, "nextLevelAt": 600,
+  "streak": 2, "claimedToday": true,
+  "brainrot": { "best": 73, "last": 60, "attempts": 3, "takenToday": true, "title": "Brainrot Enjoyer", "blurb": "..." },
+  "breakdown": { "trades": 12, "reactions": 5, "messages": 3, "quizXp": 72, "dailyXp": 55, "questXp": 70 } } }
+```
+
+### `GET /game/quiz` · `POST /game/quiz`
+`GET` returns 10 random self-assessment questions, `{ "questions": [ { "id": "grass", "text": "...", "options": [ { "id": 0, "text": "Today" }, ... ] } ] }` (points stay on the server).
+`POST` body: `{ "answers": { "grass": 3, "tabs": 2, ... } }` (at least 8). Score = share of the maximum, 0–100. The first test each UTC day earns `20 + score/5` XP.
+→ `201 { "result": { "score": 73, "title": "Brainrot Enjoyer", "blurb": "...", "xpEarned": 35, "best": 73, "newBest": true }, "profile": {...}, "leveledUp": false }`
+
+Titles: 0–19 Touch-Grass Certified · 20–39 Casual Scroller · 40–59 Chronically Online · 60–79 Brainrot Enjoyer · 80–100 Terminally Brainrotted.
+
+### `POST /game/daily`
+Once per UTC day (`409` after that). The streak grows if you claimed yesterday, otherwise it restarts at 1.
+Reward: `25 + 5·(streak−1)` XP (capped at +50) and `1,000 · streak` aura (capped at 7,000).
+→ `{ "reward": { "streak": 3, "xp": 35, "aura": 3000 }, "aura": 1003000, "profile": {...}, "leveledUp": false }`
+
+### `GET /game/quests` · `POST /game/quests/:id/claim`
+Three quests a day: the Brainrot Test plus two picked by the date from: make 3 trades, buy a meme under 10 aura, react to 2 friends' trades, message a friend, sell some shares, spend 10,000+ aura in one buy, hold 5 different memes. Progress counts today's activity.
+→ `{ "day": "2026-11-28", "quests": [ { "id": "quiz", "title": "Take the Brainrot Test", "target": 1, "progress": 1, "xp": 30, "done": true, "claimed": false } ] }`
+Claiming returns `{ quests, xpEarned, profile, leveledUp }`; `400` if not done, `409` if already claimed.
+
+### `GET /game/leaderboard`
+You and your friends, highest XP first: `{ "leaderboard": [ { "id", "username", "isMe", "xp", "level", "streak", "brainrotBest", "brainrotTitle" } ] }`
 
 ## Public
 

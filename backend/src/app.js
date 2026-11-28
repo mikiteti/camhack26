@@ -7,6 +7,7 @@ import { authRoutes } from './routes/auth.js';
 import { stockRoutes } from './routes/stocks.js';
 import { portfolioRoutes } from './routes/portfolio.js';
 import { socialRoutes } from './routes/social.js';
+import { gameRoutes } from './routes/game.js';
 
 export function createApp(db) {
   const app = express();
@@ -21,6 +22,7 @@ export function createApp(db) {
   app.use('/api/stocks', stockRoutes(db));
   app.use('/api', portfolioRoutes(db));
   app.use('/api', socialRoutes(db));
+  app.use('/api', gameRoutes(db));
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 

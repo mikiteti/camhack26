@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth } from '../auth.js';
 import { round } from '../amm.js';
+import { config } from '../config.js';
 
 // Friends, reactions to friends' trades, and short messages. All endpoints need a login.
 //
@@ -24,7 +25,7 @@ class HttpError extends Error {
 export function socialRoutes(db) {
   const r = Router();
   // Login required, but only on this router's own paths (so unknown /api paths still 404).
-  r.use(['/friends', '/trades/:id/reactions', '/messages', '/social'], requireAuth);
+  r.use(['/friends', '/trades/:id/reactions', '/messages', '/social', '/achievements'], requireAuth);
 
   const findUser = db.prepare('SELECT id, username FROM users WHERE username = ?');
   const friendshipBetween = db.prepare(`
@@ -264,7 +265,143 @@ export function socialRoutes(db) {
     res.json({ ok: true });
   });
 
+  // ---------- friends leaderboard ----------
+
+  // You plus your friends, ranked by net worth, with buy/sell counts for fun titles.
+  r.get('/friends/board', (req, res) => {
+    const me = req.user.id;
+    const ids = [me, ...friendIds(db, me)];
+    const statsFor = db.prepare(`
+      SELECT u.id, u.username, u.aura,
+        COALESCE((SELECT SUM(h.shares * s.aura_reserve / s.share_reserve)
+                  FROM holdings h JOIN stocks s ON s.id = h.stock_id WHERE h.user_id = u.id), 0) AS holdings_value,
+        (SELECT COUNT(*) FROM trades WHERE user_id = u.id AND side = 'buy')  AS buys,
+        (SELECT COUNT(*) FROM trades WHERE user_id = u.id AND side = 'sell') AS sells
+      FROM users u WHERE u.id = ?`);
+    const board = ids
+      .map((id) => statsFor.get(id))
+      .map((u) => {
+        const netWorth = u.aura + u.holdings_value;
+        return {
+          id: u.id,
+          username: u.username,
+          isMe: u.id === me,
+          netWorth: round(netWorth, 2),
+          pnl: round(netWorth - config.startingAura, 2),
+          pnlPercent: round(((netWorth - config.startingAura) / config.startingAura) * 100, 2),
+          buys: u.buys,
+          sells: u.sells,
+        };
+      })
+      .sort((a, b) => b.netWorth - a.netWorth);
+    res.json({ board });
+  });
+
+  // ---------- achievements ----------
+
+  // Your badges, or a friend's. ?user=username (defaults to you)
+  r.get('/achievements', (req, res) => {
+    const me = req.user.id;
+    let target = { id: me, username: req.user.username };
+    if (typeof req.query.user === 'string' && req.query.user.toLowerCase() !== req.user.username.toLowerCase()) {
+      target = findUser.get(req.query.user);
+      if (!target) throw new HttpError(404, 'No user with that username');
+      if (!areFriends(me, target.id)) throw new HttpError(403, 'You can only see friends’ achievements');
+    }
+    res.json({ username: target.username, achievements: computeAchievements(db, target.id) });
+  });
+
   return r;
+}
+
+function friendIds(db, me) {
+  return db
+    .prepare(`SELECT CASE WHEN requester_id = ? THEN addressee_id ELSE requester_id END AS id
+      FROM friendships WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)`)
+    .all(me, me, me)
+    .map((row) => row.id);
+}
+
+// Each achievement: id, unlocked, unlockedAt (ISO or null) and an optional detail string.
+// Worked out from trades, holdings, price history, reactions and friendships, so nothing extra is stored.
+export const ACHIEVEMENT_IDS = [
+  'first_trade', 'whale', 'bought_top', 'sold_bottom', 'down_bad',
+  'paper_hands', 'diamond_hands', 'night_owl', 'grim_reaper', 'social_butterfly',
+];
+
+function computeAchievements(db, userId) {
+  const trades = db
+    .prepare(`SELECT t.id, t.side, t.shares, t.aura_amount, t.price_after, t.created_at, t.stock_id, s.symbol
+      FROM trades t JOIN stocks s ON s.id = t.stock_id WHERE t.user_id = ? ORDER BY t.id`)
+    .all(userId);
+  const found = {}; // id -> { at, detail }
+  const unlock = (id, at, detail = null) => {
+    if (!found[id]) found[id] = { at, detail };
+  };
+
+  if (trades.length) unlock('first_trade', trades[0].created_at, `$${trades[0].symbol}`);
+
+  const whale = trades.find((t) => t.aura_amount >= 100_000);
+  if (whale) unlock('whale', whale.created_at, `$${whale.symbol}`);
+
+  // Bought the top / sold the bottom: an extreme price within a day either side, then a 10% move against you.
+  const windowStats = db.prepare(`
+    SELECT
+      (SELECT MAX(price) FROM price_history WHERE stock_id = ? AND recorded_at BETWEEN datetime(?, '-1 day') AND datetime(?, '+1 day')) AS hi,
+      (SELECT MIN(price) FROM price_history WHERE stock_id = ? AND recorded_at BETWEEN datetime(?, '-1 day') AND datetime(?, '+1 day')) AS lo,
+      (SELECT MIN(price) FROM price_history WHERE stock_id = ? AND recorded_at > ? AND recorded_at <= datetime(?, '+1 day')) AS later_lo,
+      (SELECT MAX(price) FROM price_history WHERE stock_id = ? AND recorded_at > ? AND recorded_at <= datetime(?, '+1 day')) AS later_hi`);
+  for (const t of trades) {
+    if (found.bought_top && found.sold_bottom) break;
+    const w = windowStats.get(t.stock_id, t.created_at, t.created_at, t.stock_id, t.created_at, t.created_at,
+      t.stock_id, t.created_at, t.created_at, t.stock_id, t.created_at, t.created_at);
+    if (t.side === 'buy' && w.hi != null && w.hi <= t.price_after * 1.03 && w.later_lo != null && w.later_lo <= t.price_after * 0.9) {
+      unlock('bought_top', t.created_at, `$${t.symbol}`);
+    }
+    if (t.side === 'sell' && w.lo != null && w.lo >= t.price_after * 0.97 && w.later_hi != null && w.later_hi >= t.price_after * 1.1) {
+      unlock('sold_bottom', t.created_at, `$${t.symbol}`);
+    }
+  }
+
+  // Down 90% and still holding.
+  const holdings = db
+    .prepare(`SELECT h.shares, h.cost_basis, h.updated_at, s.symbol, s.aura_reserve / s.share_reserve AS price
+      FROM holdings h JOIN stocks s ON s.id = h.stock_id WHERE h.user_id = ? AND h.shares > 0`)
+    .all(userId);
+  const downBad = holdings.find((h) => h.price <= 0.1 * (h.cost_basis / h.shares));
+  if (downBad) unlock('down_bad', null, `$${downBad.symbol}`);
+
+  // Diamond hands: a holding you haven't touched for a day or more.
+  const dayAgo = new Date(Date.now() - 86_400_000).toISOString().replace('T', ' ').slice(0, 19);
+  const diamond = holdings.find((h) => h.updated_at <= dayAgo);
+  if (diamond) unlock('diamond_hands', null, `$${diamond.symbol}`);
+
+  // Paper hands: sold within 5 minutes of buying the same stock.
+  const lastBuy = {};
+  for (const t of trades) {
+    if (t.side === 'buy') lastBuy[t.stock_id] = t.created_at;
+    else if (lastBuy[t.stock_id] && Date.parse(t.created_at + 'Z') - Date.parse(lastBuy[t.stock_id] + 'Z') <= 5 * 60_000) {
+      unlock('paper_hands', t.created_at, `$${t.symbol}`);
+    }
+  }
+
+  // Night owl: a trade between 3 and 4am UK winter time (UTC).
+  const owl = trades.find((t) => t.created_at.slice(11, 13) === '03');
+  if (owl) unlock('night_owl', owl.created_at, `$${owl.symbol}`);
+
+  // Grim reaper: gave five RIP reactions.
+  const rips = db.prepare("SELECT COUNT(*) AS n, MAX(created_at) AS at FROM reactions WHERE user_id = ? AND reaction = 'skull'").get(userId);
+  if (rips.n >= 5) unlock('grim_reaper', rips.at, `${rips.n} RIPs`);
+
+  const friends = friendIds(db, userId).length;
+  if (friends >= 3) unlock('social_butterfly', null, `${friends} friends`);
+
+  return ACHIEVEMENT_IDS.map((id) => ({
+    id,
+    unlocked: Boolean(found[id]),
+    unlockedAt: found[id]?.at ? toIso(found[id].at) : null,
+    detail: found[id]?.detail ?? null,
+  }));
 }
 
 function publicMessage(db, id) {

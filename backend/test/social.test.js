@@ -139,3 +139,40 @@ test('unfriending stops reactions and messages', async () => {
   assert.equal((await alice('POST', '/messages', { to: 'bob', body: 'hello?' })).status, 403);
   assert.equal((await alice('GET', '/friends/feed')).body.feed.length, 0);
 });
+
+test('friends board ranks you and your friends by net worth', async () => {
+  // alice is friends with carol (bob was unfriended above)
+  await carol('POST', '/stocks/GRSS/buy', { shares: 20 });
+  const { body } = await alice('GET', '/friends/board');
+  assert.deepEqual(body.board.map((b) => b.username).sort(), ['alice', 'carol']);
+  const me = body.board.find((b) => b.isMe);
+  assert.equal(me.username, 'alice');
+  assert.equal(me.buys, 0);
+  const c = body.board.find((b) => b.username === 'carol');
+  assert.equal(c.buys, 1);
+  assert.ok(body.board[0].netWorth >= body.board[1].netWorth);
+  assert.equal(typeof c.pnlPercent, 'number');
+});
+
+test('achievements unlock from real activity and are visible to friends only', async () => {
+  let a = (await alice('GET', '/achievements')).body;
+  assert.equal(a.username, 'alice');
+  assert.ok(a.achievements.every((x) => !x.unlocked));
+
+  // a big buy then a quick sell: first trade, whale, paper hands
+  const { price } = (await alice('GET', '/stocks/WIFI')).body.stock;
+  const shares = Math.ceil(120_000 / price); // comfortably over the 100,000 aura whale line
+  await alice('POST', '/stocks/WIFI/buy', { shares });
+  await alice('POST', '/stocks/WIFI/sell', { shares: 100 });
+
+  a = (await alice('GET', '/achievements')).body;
+  const on = Object.fromEntries(a.achievements.map((x) => [x.id, x.unlocked]));
+  assert.equal(on.first_trade, true);
+  assert.equal(on.whale, true);
+  assert.equal(on.paper_hands, true);
+  assert.equal(on.social_butterfly, false);
+
+  assert.equal((await alice('GET', '/achievements?user=carol')).status, 200);
+  assert.equal((await alice('GET', '/achievements?user=bob')).status, 403);
+  assert.equal((await alice('GET', '/achievements?user=nobody_here')).status, 404);
+});
