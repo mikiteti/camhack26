@@ -95,7 +95,14 @@ export function PortfolioPage() {
             <div>
               <h1 className="text-2xl font-semibold tracking-tight">Your holdings</h1>
               <p className="text-sm text-ink-400">
-                {p ? `${holdings.length} ${holdings.length === 1 ? 'meme' : 'memes'} · @${user.username}` : 'Loading…'}
+                {p ? (
+                  <>
+                    {holdings.length} {holdings.length === 1 ? 'meme' : 'memes'} · @{user.username} ·{' '}
+                    <span className="num text-aura">{fmtAura(p.aura)}</span> liquid aura
+                  </>
+                ) : (
+                  'Loading…'
+                )}
               </p>
             </div>
             {holdings.length > 1 && (
