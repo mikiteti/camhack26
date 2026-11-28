@@ -123,9 +123,24 @@ function migrate(db) {
   if (!userCols.includes('starting_aura')) db.exec('ALTER TABLE users ADD COLUMN starting_aura REAL');
   // Accounts made before the column existed all started with the old default of 1,000,000.
   db.exec('UPDATE users SET starting_aura = 1000000 WHERE starting_aura IS NULL');
+  markBots(db);
   const holdingCols = db.prepare('PRAGMA table_info(holdings)').all().map((c) => c.name);
   if (!holdingCols.includes('entry_basis')) db.exec('ALTER TABLE holdings ADD COLUMN entry_basis REAL');
   backfillEntryBasis(db);
+}
+
+// Makes sure every simulated trader is flagged as a bot, whichever machine or version made the
+// database. Real accounts each get their own bcrypt salt, so no two share a password hash; the
+// simulation gives all its bots one shared hash. Any hash shared by 10+ accounts is a bot crowd.
+export function markBots(db) {
+  const { changes } = db
+    .prepare(`
+      UPDATE users SET is_bot = 1
+      WHERE is_bot = 0 AND password_hash IN (
+        SELECT password_hash FROM users WHERE password_hash LIKE '$2%' GROUP BY password_hash HAVING COUNT(*) >= 10)`)
+    .run();
+  if (changes) console.log(`Marked ${changes} simulated accounts as bots`);
+  return changes;
 }
 
 // Holdings from before entry_basis existed: rebuild it by replaying the trade log. Each buy is

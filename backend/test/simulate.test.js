@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDb, backfillEntryBasis } from '../src/db.js';
+import { openDb, backfillEntryBasis, markBots } from '../src/db.js';
+import bcrypt from 'bcryptjs';
 import { seed } from '../src/seed.js';
 import { simulate, verifyMarket, resetMarket } from '../src/simulate.js';
 
@@ -35,4 +36,17 @@ test('entry prices are rebuilt from the trade log for older databases', () => {
   for (let i = 0; i < before.length; i++) {
     assert.ok(Math.abs(before[i].entry_basis - after[i].entry_basis) <= 1e-6 * before[i].entry_basis, `row ${i}`);
   }
+});
+
+test('simulated accounts that lost their bot flag get it back, real accounts stay real', () => {
+  const db = openDb(':memory:');
+  seed(db);
+  simulate(db, { bots: 30, days: 2, trades: 300, seed: 5 });
+  for (const name of ['realone', 'realtwo']) {
+    db.prepare('INSERT INTO users (username, password_hash, aura) VALUES (?, ?, 100000)').run(name, bcrypt.hashSync('samepass', 4));
+  }
+  db.exec('UPDATE users SET is_bot = 0'); // as if a database had lost the flags
+  assert.equal(markBots(db), 30);
+  const people = db.prepare('SELECT username FROM users WHERE is_bot = 0 ORDER BY username').all().map((u) => u.username);
+  assert.deepEqual(people, ['realone', 'realtwo']);
 });
