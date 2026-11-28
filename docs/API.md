@@ -54,7 +54,7 @@ Deletes the session and clears the cookie. → `{ "ok": true }`
 
 ## Stocks
 
-Symbols are case-insensitive (`wifi` = `WIFI`). Seeded stocks: `WIFI` Wifi Reliability, `SHRK` Shark Panic Index, `SGMA` Sigma Male Meme Popularity, `RIZZ` Rizz Futures, `OHIO` Only In Ohio Index, `NPC` NPC Energy, `GRSS` Touch Grass ETF, `CTDG` Cat vs Dog Discourse.
+Symbols are case-insensitive (`wifi` = `WIFI`). There are 63 seeded stocks (Wifi Reliability, Shark Panic Index, Goose Aggression Index, Brainrot Index and many more); `GET /stocks` lists them all, and they're defined in `backend/src/seed.js`.
 
 ### `GET /stocks`
 ```json
