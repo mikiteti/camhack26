@@ -148,9 +148,9 @@ export function PortfolioPage() {
                   </span>
                   {best && worst && best !== worst && (
                     <span className="hidden sm:inline">
-                      Best <span className="font-medium text-ink-100">${best.symbol}</span>{' '}
+                      Best <span className="font-medium text-ink-100">Â{best.symbol}</span>{' '}
                       <Change pct={best.pct} className="text-xs" /> · Worst{' '}
-                      <span className="font-medium text-ink-100">${worst.symbol}</span>{' '}
+                      <span className="font-medium text-ink-100">Â{worst.symbol}</span>{' '}
                       <Change pct={worst.pct} className="text-xs" />
                     </span>
                   )}
@@ -195,7 +195,7 @@ export function PortfolioPage() {
                       <span className={t.side === 'buy' ? 'text-up' : 'text-down'}>{t.side === 'buy' ? 'Bought' : 'Sold'}</span>{' '}
                       <span className="num">{fmtShares(t.shares)}</span>{' '}
                       <a href={href.stock(t.symbol)} className="font-medium hover:underline">
-                        ${t.symbol}
+                        Â{t.symbol}
                       </a>
                       <span className="text-ink-400">
                         {' '}
@@ -250,7 +250,7 @@ function HoldingCard({ h, points }) {
           <div className="min-w-0">
             <div className="truncate font-medium group-hover:underline">{h.name}</div>
             <div className="text-xs text-ink-400">
-              ${h.symbol} · <span className="num">{fmtShares(h.shares)}</span> shares
+              Â{h.symbol} · <span className="num">{fmtShares(h.shares)}</span> shares
             </div>
           </div>
         </div>
