@@ -45,18 +45,18 @@ function firstTradeToday() {
 async function momentFor({ side, trade, auraBefore, avgCost, symbol }) {
   if (side === 'buy') {
     if (trade.aura >= 100_000 || trade.aura >= auraBefore * 0.1) {
-      return { kind: 'moon', sub: `${fmtAura(trade.aura)} aura into Â${symbol}. No brakes.` }
+      return { kind: 'moon', sub: `${fmtAura(trade.aura)} into ${symbol}. No brakes.` }
     }
     return null
   }
   if (avgCost && trade.pricePerShare < avgCost) {
     const loss = (avgCost - trade.pricePerShare) * trade.shares
-    return { kind: 'skill', sub: `Sold Â${symbol} for a ${fmtAura(loss)} aura loss` }
+    return { kind: 'skill', sub: `Sold ${symbol} for a ${fmtAura(loss)} loss` }
   }
   const points = await cachedHistory(symbol, '24h', 0)
   const high = Math.max(...points.map((p) => p.price), trade.priceBefore)
   if (points.length > 2 && trade.priceBefore >= high * 0.995) {
-    return { kind: 'top', sub: `Sold Â${symbol} at the 24h high` }
+    return { kind: 'top', sub: `Sold ${symbol} at the 24h high` }
   }
   return null
 }
@@ -120,7 +120,7 @@ export function TradeTicket({ stock, owned = 0, avgCost = null, onTraded }) {
       })
       setCelebrate({
         key: Date.now(),
-        text: side === 'buy' ? `Bought ${fmtShares(shares)} Â${stock.symbol}` : `Sold ${fmtShares(shares)} Â${stock.symbol}`,
+        text: side === 'buy' ? `Bought ${fmtShares(shares)} ${stock.symbol}` : `Sold ${fmtShares(shares)} ${stock.symbol}`,
         aura: res.trade.aura,
       })
       onTraded?.(res)
@@ -182,7 +182,7 @@ export function TradeTicket({ stock, owned = 0, avgCost = null, onTraded }) {
             className="num w-full min-w-0 bg-transparent px-4 py-3.5 text-2xl font-semibold outline-none"
             aria-label="Number of shares"
           />
-          <span className="pr-4 text-sm font-medium text-ink-400">Â{stock.symbol}</span>
+          <span className="pr-4 text-sm font-medium text-ink-400">{stock.symbol}</span>
         </div>
       </label>
 
@@ -253,7 +253,7 @@ export function TradeTicket({ stock, owned = 0, avgCost = null, onTraded }) {
         <div className="mt-3">
           <ErrorNote>
             {tradeError ||
-              (cantAfford && `Your balance of ${fmtAura(aura)} aura won’t cover this purchase.`) ||
+              (cantAfford && `Your balance of ${fmtAura(aura)} won’t cover this purchase.`) ||
               (notEnoughShares && `You own ${fmtShares(owned)} shares of ${stock.symbol}.`) ||
               quoteError}
           </ErrorNote>
@@ -270,7 +270,7 @@ export function TradeTicket({ stock, owned = 0, avgCost = null, onTraded }) {
           ? 'Sign up to trade'
           : busy
             ? 'Placing trade…'
-            : `${isBuy ? 'Buy' : 'Sell'} ${validShares ? fmtShares(shares) : ''} Â${stock.symbol}`}
+            : `${isBuy ? 'Buy' : 'Sell'} ${validShares ? fmtShares(shares) : ''} ${stock.symbol}`}
       </Button>
 
       {celebrate && (

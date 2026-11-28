@@ -123,12 +123,12 @@ const DOWN = [
   '${S} {P}. Someone check on the bagholders.',
 ]
 const SPECIAL = {
-  WIFI: { down: 'ÂWIFI crashes {A} after someone opened Netflix', up: 'ÂWIFI up {A}: router finally restarted' },
-  HONK: { up: 'ÂHONK up {A}, analysts blame geese', down: 'ÂHONK {P}: geese temporarily at peace' },
-  SKBDI: { up: 'Local man buys top of ÂSKBDI, refuses to elaborate', down: 'ÂSKBDI {P}; nobody over 25 noticed' },
-  GRSS: { up: 'ÂGRSS up {A} as people finally go outside', down: 'ÂGRSS {P}: everyone back indoors' },
-  DOOM: { up: 'ÂDOOM up {A}. This is fine.', down: 'ÂDOOM {P}: apocalypse postponed' },
-  MNDAY: { up: 'ÂMNDAY up {A}. It is, presumably, Monday.', down: 'ÂMNDAY {P}: weekend sentiment detected' },
+  WIFI: { down: 'WIFI crashes {A} after someone opened Netflix', up: 'WIFI up {A}: router finally restarted' },
+  HONK: { up: 'HONK up {A}, analysts blame geese', down: 'HONK {P}: geese temporarily at peace' },
+  SKBDI: { up: 'Local man buys top of SKBDI, refuses to elaborate', down: 'SKBDI {P}; nobody over 25 noticed' },
+  GRSS: { up: 'GRSS up {A} as people finally go outside', down: 'GRSS {P}: everyone back indoors' },
+  DOOM: { up: 'DOOM up {A}. This is fine.', down: 'DOOM {P}: apocalypse postponed' },
+  MNDAY: { up: 'MNDAY up {A}. It is, presumably, Monday.', down: 'MNDAY {P}: weekend sentiment detected' },
 }
 const GENERIC = [
   'Market open. Bell rings. Nobody cares.',
@@ -152,7 +152,7 @@ export function headlines(stocks, count = 6) {
   const lines = movers.map((s) => {
     const dir = s.changePercent24h >= 0 ? 'up' : 'down'
     const template = SPECIAL[s.symbol]?.[dir] ?? pick(dir === 'up' ? UP : DOWN, s.symbol + key)
-    return { id: `news-${s.symbol}`, symbol: s.symbol, text: template.replace('${S}', `Â${s.symbol}`).replace('{P}', fmtP(s.changePercent24h)).replace('{A}', fmtA(s.changePercent24h)) }
+    return { id: `news-${s.symbol}`, symbol: s.symbol, text: template.replace('${S}', `${s.symbol}`).replace('{P}', fmtP(s.changePercent24h)).replace('{A}', fmtA(s.changePercent24h)) }
   })
   lines.push({ id: 'news-generic', text: pick(GENERIC, key) })
   return lines
@@ -165,16 +165,16 @@ const ROAST_BUY = ['Bought ${S} at the top? Bold.', '${S}? Who hurt you?', 'Exit
 const TOAST_SELL = ['Took profits on ${S}. Respect.', 'Sold ${S} like a pro', 'Smart exit on ${S}']
 const ROAST_SELL = ['Sold ${S}? Paper hands detected', 'Panic-sold ${S}. Classic.', 'You’ll regret selling ${S} tomorrow']
 const ROAST_SPECIAL = {
-  GRSS: 'Bought ÂGRSS? Touch grass, literally.',
-  NPC: 'Buying ÂNPC is the most NPC move possible',
-  ZZZ: 'Bought ÂZZZ? Same energy as your 9am lectures',
-  BROKE: 'ÂBROKE? You’re living the brand',
-  SKBDI: 'ÂSKBDI? Ask your little brother first',
-  OVRTH: 'Bought ÂOVRTH. Overthinking it already?',
+  GRSS: 'Bought GRSS? Touch grass, literally.',
+  NPC: 'Buying NPC is the most NPC move possible',
+  ZZZ: 'Bought ZZZ? Same energy as your 9am lectures',
+  BROKE: 'BROKE? You’re living the brand',
+  SKBDI: 'SKBDI? Ask your little brother first',
+  OVRTH: 'Bought OVRTH. Overthinking it already?',
 }
 
 export function roastsAndToasts({ symbol, name, side, id }) {
-  const fill = (t) => t.replace('${S}', `Â${symbol}`).replace('${N}', name)
+  const fill = (t) => t.replace('${S}', `${symbol}`).replace('${N}', name)
   const seed = `${symbol}${id}`
   const toasts = side === 'buy' ? TOAST_BUY : TOAST_SELL
   const roasts = side === 'buy' ? ROAST_BUY : ROAST_SELL
@@ -190,7 +190,7 @@ export function roastsAndToasts({ symbol, name, side, id }) {
 
 export const ACHIEVEMENTS = {
   first_trade: { label: "Baby's first trade", desc: 'Made your first trade', Icon: IconBabyCarriage },
-  whale: { label: 'Whale', desc: 'Spent 100,000+ aura in one trade', Icon: IconFish },
+  whale: { label: 'Whale', desc: 'Spent Â100,000+ in one trade', Icon: IconFish },
   bought_top: { label: 'Bought the top', desc: 'Bought near the high, then it fell 10%', Icon: IconArrowBigUpLine },
   sold_bottom: { label: 'Sold the bottom', desc: 'Sold near the low, then it rose 10%', Icon: IconArrowBigDownLine },
   down_bad: { label: 'Down 90%, still holding', desc: 'A holding 90% below your average cost', Icon: IconMoodSad },

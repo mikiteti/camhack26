@@ -111,7 +111,6 @@ export function Aura({ value, className = '' }) {
   return (
     <span className={`num text-aura ${className}`}>
       {fmtAura(value)}
-      <span className="ml-1 text-[0.75em] opacity-70">aura</span>
     </span>
   )
 }

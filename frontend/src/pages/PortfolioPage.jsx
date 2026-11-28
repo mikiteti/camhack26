@@ -110,7 +110,6 @@ export function PortfolioPage() {
         >
           <div className={`num text-4xl font-semibold tracking-tight sm:text-5xl ${lowAura ? 'text-down' : 'text-aura'}`}>
             {p && fmtAura(p.aura)}
-            <span className="ml-2 text-lg opacity-70">aura</span>
           </div>
           {lowAura && <Quip className="mt-1 block text-sm">{lowAuraQuip}</Quip>}
           {p && p.netWorth > 0 && (
@@ -142,7 +141,7 @@ export function PortfolioPage() {
             <div className="mt-3 border-t border-ink-800 pt-3 text-xs text-ink-400">
               Net worth <span className="num font-medium text-ink-100">{fmtAura(p.netWorth)}</span>{' '}
               <span className={`num ${textFor(pnl)}`}>
-                {fmtSigned(pnl)} vs {STARTING_AURA.toLocaleString('en-GB')} start
+                {fmtSigned(pnl)} vs {fmtAura(STARTING_AURA)} start
               </span>
             </div>
           )}
@@ -158,8 +157,8 @@ export function PortfolioPage() {
             </span>
             {best && worst && best !== worst && (
               <span>
-                Best <span className="font-medium text-ink-100">Â{best.symbol}</span> <Change pct={best.pct} className="text-xs" /> · Worst{' '}
-                <span className="font-medium text-ink-100">Â{worst.symbol}</span> <Change pct={worst.pct} className="text-xs" />
+                Best <span className="font-medium text-ink-100">{best.symbol}</span> <Change pct={best.pct} className="text-xs" /> · Worst{' '}
+                <span className="font-medium text-ink-100">{worst.symbol}</span> <Change pct={worst.pct} className="text-xs" />
               </span>
             )}
           </div>
@@ -251,7 +250,7 @@ export function PortfolioPage() {
                   <span className={t.side === 'buy' ? 'text-up' : 'text-down'}>{t.side === 'buy' ? 'Bought' : 'Sold'}</span>{' '}
                   <span className="num">{fmtShares(t.shares)}</span>{' '}
                   <a href={href.stock(t.symbol)} className="font-medium hover:underline">
-                    Â{t.symbol}
+                    {t.symbol}
                   </a>
                   <span className="text-ink-400">
                     {' '}
@@ -307,7 +306,7 @@ function HoldingCard({ h, points, bagholder }) {
           <div className="min-w-0">
             <div className="truncate font-medium group-hover:underline">{h.name}</div>
             <div className="text-xs text-ink-400">
-              Â{h.symbol} · <span className="num">{fmtShares(h.shares)}</span> shares
+              {h.symbol} · <span className="num">{fmtShares(h.shares)}</span> shares
             </div>
           </div>
         </div>

@@ -21,7 +21,7 @@ function segmentsFrom(holdings) {
   const colourOf = Object.fromEntries(
     [...top].sort((a, b) => a.symbol.localeCompare(b.symbol)).map((h, i) => [h.symbol, SERIES[i]]),
   )
-  const segs = top.map((h) => ({ key: h.symbol, label: `Â${h.symbol}`, name: h.name, value: worth(h), colour: colourOf[h.symbol], symbol: h.symbol }))
+  const segs = top.map((h) => ({ key: h.symbol, label: `${h.symbol}`, name: h.name, value: worth(h), colour: colourOf[h.symbol], symbol: h.symbol }))
   if (rest.length) {
     segs.push({ key: 'other', label: 'Other', name: `${rest.length} smaller`, value: rest.reduce((s, h) => s + worth(h), 0), colour: OTHER })
   }
@@ -70,7 +70,7 @@ export function DiversityLine({ holdings }) {
             <Seg
               key={s.key}
               href={s.symbol ? href.stock(s.symbol) : undefined}
-              title={`${s.label} · ${(s.pct * 100).toFixed(1)}% · ${fmtAura(s.value)} aura`}
+              title={`${s.label} · ${(s.pct * 100).toFixed(1)}% · ${fmtAura(s.value)}`}
               onMouseEnter={() => setActive(s.key)}
               className={`block h-full transition-opacity first:rounded-l-full last:rounded-r-full ${active && active !== s.key ? 'opacity-35' : ''}`}
               style={{ width: `${Math.max(s.pct * 100, 1)}%`, background: s.colour }}
@@ -97,7 +97,7 @@ export function DiversityLine({ holdings }) {
         ))}
         {focus && (
           <span className="num ml-auto text-ink-300">
-            {focus.label}: {fmtAura(focus.value)} aura
+            {focus.label}: {fmtAura(focus.value)}
           </span>
         )}
       </div>

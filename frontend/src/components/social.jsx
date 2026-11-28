@@ -48,7 +48,7 @@ function TradeLine({ side, shares, symbol }) {
       <span className={side === 'buy' ? 'text-up' : 'text-down'}>{side === 'buy' ? 'bought' : 'sold'}</span>{' '}
       <span className="num">{fmtShares(shares)}</span>{' '}
       <a href={href.stock(symbol)} className="font-medium text-ink-100 hover:underline">
-        Â{symbol}
+        {symbol}
       </a>
     </>
   )
@@ -198,7 +198,7 @@ function FeedItem({ item: initial, rank }) {
             </div>
           )}
           <p className="num mt-0.5 text-xs text-ink-400">
-            {fmtAura(item.auraAmount)} aura · {timeAgo(item.createdAt)}
+            {fmtAura(item.auraAmount)} · {timeAgo(item.createdAt)}
           </p>
         </div>
         <MemeAvatar symbol={item.symbol} size="sm" />
@@ -294,7 +294,7 @@ function InboxItem({ item }) {
               <span className="font-medium text-accent">{r?.label ?? item.reaction}</span> to your{' '}
               {item.trade.side} of <span className="num">{fmtShares(item.trade.shares)}</span>{' '}
               <a href={href.stock(item.trade.symbol)} className="font-medium text-ink-100 hover:underline">
-                Â{item.trade.symbol}
+                {item.trade.symbol}
               </a>
             </p>
           ) : (
@@ -304,7 +304,7 @@ function InboxItem({ item }) {
                 {item.trade && (
                   <>
                     {' '}
-                    on your {item.trade.side} of Â{item.trade.symbol}
+                    on your {item.trade.side} of {item.trade.symbol}
                   </>
                 )}
               </p>

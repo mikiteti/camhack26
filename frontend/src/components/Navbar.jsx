@@ -30,7 +30,7 @@ function AuraPill({ aura, netWorth }) {
       } ${
         flash === 'up' ? 'animate-flash-up' : flash === 'down' ? 'animate-flash-down' : ''
       }`}
-      title={`${low ? `${lowAuraQuip}. ` : ''}Net worth: ${fmtAura(netWorth ?? aura)} aura · Liquid: ${fmtAura(aura)} aura`}
+      title={`${low ? `${lowAuraQuip}. ` : ''}Net worth: ${fmtAura(netWorth ?? aura)} · Liquid: ${fmtAura(aura)}`}
     >
       <IconSparkles size={15} className="text-aura" aria-hidden />
       <span className="flex flex-col leading-tight">

@@ -3,9 +3,11 @@ const smallPriceFmt = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2,
 const compactFmt = new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 })
 const sharesFmt = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 4 })
 
-export const fmtPrice = (n) => (Math.abs(n) < 10 ? smallPriceFmt : priceFmt).format(n ?? 0)
-export const fmtAura = (n) => priceFmt.format(n ?? 0)
-export const fmtCompact = (n) => compactFmt.format(n ?? 0)
+// Aura amounts carry the aura sign, like a currency: Â1,234.50
+export const AURA = 'Â'
+export const fmtPrice = (n) => AURA + (Math.abs(n) < 10 ? smallPriceFmt : priceFmt).format(n ?? 0)
+export const fmtAura = (n) => AURA + priceFmt.format(n ?? 0)
+export const fmtCompact = (n) => AURA + compactFmt.format(n ?? 0)
 export const fmtShares = (n) => sharesFmt.format(n ?? 0)
 
 export const fmtPct = (n) => `${n > 0 ? '+' : ''}${(n ?? 0).toFixed(2)}%`
