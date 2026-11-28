@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth } from '../auth.js';
-import { round, spotPrice } from '../amm.js';
+import { liquidationValue, round, spotPrice } from '../amm.js';
+import { config } from '../config.js';
 import { cachedLeaderboard, SORTS } from '../leaderboard.js';
 
 export function portfolioRoutes(db) {
@@ -18,12 +19,14 @@ export function portfolioRoutes(db) {
     const holdings = rows.map((h) => {
       const price = spotPrice(h);
       const value = price * h.shares;
+      const sellValue = liquidationValue(h, h.shares, config.tradeFee);
       return {
         symbol: h.symbol,
         name: h.name,
         shares: round(h.shares),
         price: round(price),
-        value: round(value, 2),
+        value: round(value, 2), // at the current price
+        sellValue: round(sellValue, 2), // what selling it all now would pay, after fee and slippage
         // Gains are measured from the market price when you bought, so a stock that has gone
         // up since then shows green. Fees and slippage are reported separately.
         avgCost: round(h.entry_basis / h.shares),
@@ -32,7 +35,8 @@ export function portfolioRoutes(db) {
         feesPaid: round(h.cost_basis - h.entry_basis, 2),
       };
     });
-    const holdingsValue = holdings.reduce((sum, h) => sum + h.value, 0);
+    // Net worth counts holdings at what they'd actually sell for.
+    const holdingsValue = holdings.reduce((sum, h) => sum + h.sellValue, 0);
     res.json({
       aura: round(aura, 2),
       holdingsValue: round(holdingsValue, 2),

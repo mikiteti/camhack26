@@ -112,10 +112,13 @@ Each stock is an automated market maker (constant product, `aura × shares = k`)
 ## Portfolio 🔒
 
 ### `GET /portfolio`
+`value` is shares × current price. `sellValue` is what selling the whole position right now would
+pay, after the fee and slippage. `holdingsValue` and `netWorth` add up `sellValue`, so pumping a pool
+you own most of doesn't count as a gain you couldn't cash out.
 ```json
-{ "aura": 999646.5, "holdingsValue": 350.01, "netWorth": 999996.51,
+{ "aura": 999646.5, "holdingsValue": 349.97, "netWorth": 999996.47,
   "holdings": [ { "symbol": "WIFI", "name": "Wifi Reliability", "shares": 10,
-    "price": 35.0007, "value": 350.01, "avgCost": 35.3504, "profit": -3.49 } ] }
+    "price": 35.0007, "value": 350.01, "sellValue": 349.97, "avgCost": 35.3504, "profit": -3.49 } ] }
 ```
 
 ### `GET /trades?limit=50`
@@ -190,9 +193,11 @@ Every trader ranked by one metric. Stats are recomputed at most every 10 s.
 | `bots` | `0` | `1` includes the simulated traders |
 | `limit` / `offset` | `50` / `0` | limit is at most 200 |
 
+Net worth counts holdings at what they would sell for now (fee and slippage included), like `/portfolio`.
 `change24h` / `change7d` compare net worth now with net worth then: trades since then are undone and
-shares are valued at each stock's price at that time. Anyone who joined since counts from the starting aura.
-`bestPick` is the open position (bought for at least 1,000 aura) with the biggest % gain since it was bought.
+shares are sold into each pool as it stood at that time. Anyone who joined since counts from the starting aura.
+`bestPick` is the open position (bought for at least 1,000 aura) with the biggest % gain since it was bought,
+measured by what it would sell for now.
 `me` is your own row when logged in (also marked `isMe` in the list), even if it isn't on this page.
 ```json
 {

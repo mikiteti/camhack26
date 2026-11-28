@@ -46,6 +46,13 @@ export function quoteSell(stock, shares, fee = 0) {
   };
 }
 
+// What selling `shares` right now would actually pay out, after the fee and slippage.
+// Holdings are valued at this (not spot price x shares), so pumping a thin pool you own
+// most of doesn't show up as a paper gain you could never cash out.
+export function liquidationValue(stock, shares, fee = 0) {
+  return shares > 0 ? quoteSell(stock, shares, fee).aura : 0;
+}
+
 export class AmmError extends Error {
   status = 400;
 }
