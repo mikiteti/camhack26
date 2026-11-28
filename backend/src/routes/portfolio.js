@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth } from '../auth.js';
 import { round, spotPrice } from '../amm.js';
+import { cachedLeaderboard, SORTS } from '../leaderboard.js';
 
 export function portfolioRoutes(db) {
   const r = Router();
@@ -52,26 +53,31 @@ export function portfolioRoutes(db) {
     res.json({ trades });
   });
 
-  // Everyone ranked by net worth (aura + value of their shares at current prices).
-  r.get('/leaderboard', (_req, res) => {
-    const rows = db
-      .prepare(`
-        SELECT u.username, u.aura,
-          COALESCE(SUM(h.shares * s.aura_reserve / s.share_reserve), 0) AS holdings_value
-        FROM users u
-        LEFT JOIN holdings h ON h.user_id = u.id
-        LEFT JOIN stocks s ON s.id = h.stock_id
-        GROUP BY u.id
-        ORDER BY (u.aura + holdings_value) DESC
-        LIMIT 50`)
-      .all();
+  // Everyone ranked by a chosen metric. See docs/API.md for the parameters.
+  //   ?sort=netWorth|change24h|change7d|returnPct|trades|volume|bestPick  &order=desc|asc
+  //   &bots=0|1 (default 0: simulated traders are hidden)  &limit=50 (max 200)  &offset=0
+  const stats = cachedLeaderboard(db);
+  r.get('/leaderboard', (req, res) => {
+    const sort = String(req.query.sort ?? 'netWorth');
+    if (!SORTS[sort]) return res.status(400).json({ error: `sort must be one of ${Object.keys(SORTS).join(', ')}` });
+    const asc = req.query.order === 'asc';
+    const bots = req.query.bots === '1' || req.query.bots === 'true';
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    const offset = Math.max(Number(req.query.offset) || 0, 0);
+
+    const key = SORTS[sort];
+    const ranked = stats()
+      .filter((u) => bots || !u.isBot)
+      .sort((a, b) => (asc ? key(a) - key(b) : key(b) - key(a)) || b.netWorth - a.netWorth || a.id - b.id)
+      .map(({ id, ...u }, i) => ({ rank: i + 1, ...u, isMe: id === req.user?.id }));
     res.json({
-      leaderboard: rows.map((r, i) => ({
-        rank: i + 1,
-        username: r.username,
-        aura: round(r.aura, 2),
-        netWorth: round(r.aura + r.holdings_value, 2),
-      })),
+      sort,
+      order: asc ? 'asc' : 'desc',
+      bots,
+      total: ranked.length,
+      leaderboard: ranked.slice(offset, offset + limit),
+      // Your own row, so the page can show where you stand even off the first page.
+      me: ranked.find((u) => u.isMe) ?? null,
     });
   });
 

@@ -1,4 +1,4 @@
-import { IconRocket, IconSparkles } from '@tabler/icons-react'
+import { IconRocket, IconSparkles, IconTrophy } from '@tabler/icons-react'
 import { useFlash, useRoute, href } from '../lib/hooks.js'
 import { fmtAura } from '../lib/format.js'
 import { useStore } from '../lib/store.jsx'
@@ -47,6 +47,17 @@ export function Navbar() {
   const links = [
     { label: 'Market', to: href.market, active: route.page === 'market' || route.page === 'stock' },
     { label: 'Portfolio', to: href.portfolio, active: route.page === 'portfolio', badge: user ? unread : 0 },
+    {
+      // Just the trophy on phones, where the bar is tight.
+      label: (
+        <>
+          <IconTrophy size={16} className="sm:hidden" aria-label="Leaderboard" />
+          <span className="max-sm:hidden">Leaderboard</span>
+        </>
+      ),
+      to: href.leaderboard,
+      active: route.page === 'leaderboard',
+    },
   ]
 
   return (
@@ -57,7 +68,7 @@ export function Navbar() {
           <nav className="flex items-center gap-1">
             {links.map((l) => (
               <a
-                key={l.label}
+                key={l.to}
                 href={l.to}
                 className={`relative rounded-full px-3 py-1.5 text-sm transition ${
                   l.active ? 'bg-ink-800 text-ink-100' : 'text-ink-400 hover:text-ink-100'

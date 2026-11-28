@@ -4,6 +4,7 @@ import { TickerTape } from './components/market.jsx'
 import { Navbar } from './components/Navbar.jsx'
 import { useRoute } from './lib/hooks.js'
 import { StoreProvider, useStore } from './lib/store.jsx'
+import { LeaderboardPage } from './pages/LeaderboardPage.jsx'
 import { MarketPage } from './pages/MarketPage.jsx'
 import { PortfolioPage } from './pages/PortfolioPage.jsx'
 import { StockPage } from './pages/StockPage.jsx'
@@ -15,7 +16,7 @@ function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0)
     document.title =
-      route.page === 'stock' ? `$${route.symbol} · MemeX` : route.page === 'portfolio' ? 'Portfolio · MemeX' : 'MemeX · Meme Exchange'
+      route.page === 'stock' ? `$${route.symbol} · MemeX` : route.page === 'portfolio' ? 'Portfolio · MemeX' : route.page === 'leaderboard' ? 'Leaderboard · MemeX' : 'MemeX · Meme Exchange'
   }, [route.page, route.symbol])
 
   return (
@@ -27,6 +28,8 @@ function Shell() {
           <StockPage key={route.symbol} symbol={route.symbol} />
         ) : route.page === 'portfolio' ? (
           <PortfolioPage />
+        ) : route.page === 'leaderboard' ? (
+          <LeaderboardPage />
         ) : (
           <MarketPage />
         )}

@@ -77,5 +77,5 @@ All responses are JSON. Send requests with `credentials: 'include'` from the fro
 | POST | `/api/stocks/:symbol/sell` | ✓ | `{shares}` |
 | GET | `/api/portfolio` | ✓ | aura, holdings, profit, net worth |
 | GET | `/api/trades?limit=50` | ✓ | your recent trades |
-| GET | `/api/leaderboard` | | top 50 by net worth |
+| GET | `/api/leaderboard` | | traders ranked by `?sort=` netWorth, change24h, change7d, returnPct, trades, volume or bestPick; bots hidden unless `?bots=1` |
 | GET | `/api/health` | | |

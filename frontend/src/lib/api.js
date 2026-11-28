@@ -43,6 +43,7 @@ export const api = {
   // portfolio
   portfolio: () => request('/portfolio'),
   trades: (limit = 20) => request(`/trades?limit=${limit}`),
+  leaderboard: (query = '') => request(`/leaderboard?${query}`),
 
   // friends & social (see docs/API.md "Friends & social")
   friends: () => request('/friends'),
