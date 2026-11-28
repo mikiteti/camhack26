@@ -88,8 +88,11 @@ export function MemeOfTheDay({ stock, points }) {
       className="group relative block overflow-hidden rounded-card bg-ink-900 ring-1 ring-ink-700 transition hover:ring-ink-600"
     >
       <div className="absolute inset-0 grid-bg opacity-60" />
-      <div className="absolute -right-8 -top-8 leading-none opacity-[0.08] transition group-hover:scale-105 group-hover:opacity-[0.12]">
-        <MemeIcon symbol={stock.symbol} size={220} stroke={1.25} />
+      <div
+        aria-hidden
+        className="absolute -right-4 top-4 select-none text-[220px] font-semibold leading-none opacity-[0.08] transition group-hover:scale-105 group-hover:opacity-[0.12]"
+      >
+        Â
       </div>
       <div className="relative flex h-full flex-col justify-between gap-8 p-6 sm:p-8">
         <div className="flex items-start justify-between gap-4">
