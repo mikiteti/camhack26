@@ -196,3 +196,25 @@ test('buying by aura amount spends at most that much, and one trade is capped at
   assert.equal(tooBig.status, 400);
   assert.match(tooBig.body.error, /at most 5% of the pool/);
 });
+
+test('dumping by aura amount pays at least that much, and a near-total dump leaves no dust', async () => {
+  const api = client();
+  await api('POST', '/auth/register', { username: 'dumper', password: 'secret123' });
+  await api('POST', '/stocks/SGMA/buy', { aura: 5000 });
+  const owned = () => api('GET', '/portfolio').then((r) => r.body.holdings.find((h) => h.symbol === 'SGMA'));
+
+  const q = await api('GET', '/stocks/SGMA/quote?side=sell&aura=1000');
+  assert.equal(q.status, 200);
+  assert.ok(q.body.quote.aura >= 1000 && q.body.quote.aura < 1001, `quote pays ${q.body.quote.aura}`);
+  const before = (await api('GET', '/auth/me')).body.user.aura;
+  const r = await api('POST', '/stocks/SGMA/sell', { aura: 1000 });
+  assert.equal(r.status, 200);
+  assert.ok(r.body.aura - before >= 1000 && r.body.aura - before < 1001);
+
+  // Asking for more than the position pays is refused.
+  const { sellValue } = await owned();
+  assert.equal((await api('POST', '/stocks/SGMA/sell', { aura: sellValue + 50 })).status, 400);
+  // Asking for (just under) everything sells everything.
+  assert.equal((await api('POST', '/stocks/SGMA/sell', { aura: sellValue - 0.005 })).status, 200);
+  assert.equal(await owned(), undefined);
+});

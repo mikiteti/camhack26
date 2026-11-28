@@ -3,7 +3,7 @@ import { transaction } from '../db.js';
 import { config } from '../config.js';
 import { requireAuth } from '../auth.js';
 import { isRetired, retiredPlaceholders, retiredSymbols } from '../retiredStocks.js';
-import { quoteBuy, quoteSell, sharesForAura, spotPrice, round, AmmError } from '../amm.js';
+import { quoteBuy, quoteSell, sharesForAura, sharesForPayout, spotPrice, round, AmmError } from '../amm.js';
 import { moderate as defaultModerate } from '../moderation.js';
 import { decodeDataUrl, processIcon } from '../images.js';
 import { checkCanList, checkIconUnique, checkUnique, createListing, ListingError, parseListing } from '../listing.js';
@@ -227,8 +227,13 @@ export function stockRoutes(db, { moderate = defaultModerate } = {}) {
     if (side !== 'buy' && side !== 'sell') return res.status(400).json({ error: 'side must be buy or sell' });
     if (stock.status === 'delisted') return res.status(410).json({ error: DELISTED });
     if (side === 'buy' && isRetired(stock.symbol)) return res.status(403).json({ error: 'This listing is closed to new purchases.' });
+    // Buys can be priced by the aura you spend, sells by the aura you want back.
     const shares =
-      side === 'buy' && req.query.aura != null ? sharesFromAura(stock, req.query.aura) : parseShares(req.query.shares);
+      req.query.aura == null
+        ? parseShares(req.query.shares)
+        : side === 'buy'
+          ? sharesFromAura(stock, req.query.aura)
+          : sharesForAuraBack(stock, req.query.aura);
     checkTradeSize(stock, shares);
     const q = side === 'buy' ? quoteBuy(stock, shares, config.tradeFee) : quoteSell(stock, shares, config.tradeFee);
     res.json({ quote: publicQuote(stock, q) });
@@ -266,7 +271,6 @@ export function stockRoutes(db, { moderate = defaultModerate } = {}) {
     const stock = findStock(req, res);
     if (!stock) return;
     if (stock.status === 'delisted') return res.status(410).json({ error: DELISTED });
-    const shares = parseShares(req.body?.shares);
     // A meme's creator can't sell any of it straight after listing, so they can't list, pump and dump.
     if (stock.creator_id === req.user.id && stock.creator_locked_until && Date.parse(stock.creator_locked_until) > Date.now()) {
       return res.status(403).json({
@@ -281,7 +285,18 @@ export function stockRoutes(db, { moderate = defaultModerate } = {}) {
         .prepare('SELECT shares, cost_basis, entry_basis FROM holdings WHERE user_id = ? AND stock_id = ?')
         .get(req.user.id, fresh.id);
       const owned = holding?.shares ?? 0;
-      if (shares > owned + 1e-9) throw new AmmError(`You only own ${round(owned)} shares of ${fresh.symbol}`);
+      // Sell either a number of shares, or as few shares as pay out an aura amount.
+      let shares = req.body?.aura != null ? sharesForAuraBack(fresh, req.body.aura) : parseShares(req.body?.shares);
+      // Don't leave dust behind: if what would be left is worth under a hundredth of an aura, sell it all.
+      const left = owned - shares;
+      if (left > 0 && (left < 0.0001 || left * (fresh.aura_reserve / fresh.share_reserve) < 0.01)) shares = owned;
+      if (shares > owned + 1e-9) {
+        throw new AmmError(
+          req.body?.aura != null
+            ? `Your ${round(owned)} ${fresh.symbol} would pay out ${round(quoteSell(fresh, owned, config.tradeFee).aura, 2)} at most`
+            : `You only own ${round(owned)} shares of ${fresh.symbol}`,
+        );
+      }
       checkTradeSize(fresh, shares);
       const q = quoteSell(fresh, shares, config.tradeFee);
 
@@ -330,6 +345,14 @@ function sharesFromAura(stock, raw) {
   const shares = sharesForAura(stock, aura, config.tradeFee);
   if (!(shares > 0)) throw new AmmError('That is not enough aura for a single share');
   return shares;
+}
+
+function sharesForAuraBack(stock, raw) {
+  const aura = Number(raw);
+  if (!Number.isFinite(aura) || aura <= 0) throw new AmmError('aura must be a positive number');
+  const shares = sharesForPayout(stock, aura, config.tradeFee);
+  if (!Number.isFinite(shares)) throw new AmmError(`The ${stock.symbol} pool can't pay out that much`);
+  return Math.max(shares, 0.0001);
 }
 
 // One trade can move at most a set share of a pool, so nobody can moon a stock in one click.
