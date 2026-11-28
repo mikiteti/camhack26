@@ -47,17 +47,23 @@ export function stockRoutes(db) {
     if (range !== 'all' && !RANGES[range]) {
       return res.status(400).json({ error: `range must be one of ${[...Object.keys(RANGES), 'all'].join(', ')}` });
     }
-    const points =
-      range === 'all'
-        ? db
-            .prepare('SELECT price, recorded_at FROM price_history WHERE stock_id = ? ORDER BY recorded_at')
-            .all(stock.id)
-        : db
-            .prepare(
-              `SELECT price, recorded_at FROM price_history
-               WHERE stock_id = ? AND recorded_at >= datetime('now', ?) ORDER BY recorded_at`,
-            )
-            .all(stock.id, RANGES[range]);
+    let points;
+    if (range === 'all') {
+      points = db
+        .prepare('SELECT price, recorded_at FROM price_history WHERE stock_id = ? ORDER BY recorded_at')
+        .all(stock.id);
+    } else {
+      const { start } = db.prepare(`SELECT strftime('%Y-%m-%d %H:%M:%f', 'now', ?) AS start`).get(RANGES[range]);
+      points = db
+        .prepare('SELECT price, recorded_at FROM price_history WHERE stock_id = ? AND recorded_at >= ? ORDER BY recorded_at')
+        .all(stock.id, start);
+      // Start the line with the price as it stood when the range began, so the chart's
+      // first-to-last change matches the 24h change shown next to it.
+      const before = db
+        .prepare('SELECT price FROM price_history WHERE stock_id = ? AND recorded_at < ? ORDER BY recorded_at DESC, id DESC LIMIT 1')
+        .get(stock.id, start);
+      if (before) points.unshift({ price: before.price, recorded_at: start });
+    }
     res.json({
       symbol: stock.symbol,
       range,
