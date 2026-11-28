@@ -2,7 +2,7 @@
 export const config = {
   port: Number(process.env.PORT) || 3000,
   dbPath: process.env.DB_PATH || './data/exchange.db',
-  startingAura: Number(process.env.STARTING_AURA) || 10000,
+  startingAura: Number(process.env.STARTING_AURA) || 1_000_000,
   sessionDays: Number(process.env.SESSION_DAYS) || 7,
   cookieName: 'aura_session',
   // Set COOKIE_SECURE=true when serving over HTTPS.

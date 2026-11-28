@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { seed } from '../src/seed.js';
 import { createApp } from '../src/app.js';
+import { config } from '../src/config.js';
+
+const START = config.startingAura;
 
 let server, base;
 
@@ -30,11 +33,11 @@ function client() {
   };
 }
 
-test('register gives 10,000 aura and logs you in', async () => {
+test('register gives 1,000,000 aura and logs you in', async () => {
   const api = client();
   const r = await api('POST', '/auth/register', { username: 'doge', password: 'muchsecure' });
   assert.equal(r.status, 201);
-  assert.equal(r.body.user.aura, 10000);
+  assert.equal(r.body.user.aura, 1_000_000);
   assert.equal(r.body.user.password_hash, undefined);
   const me = await api('GET', '/auth/me');
   assert.equal(me.body.user.username, 'doge');
@@ -64,7 +67,7 @@ test('trading moves the price through the AMM', async () => {
   assert.equal(buy.status, 200);
   assert.equal(buy.body.trade.aura, quote.body.quote.aura);
   assert.ok(buy.body.trade.priceAfter > before, 'buying pushes price up');
-  assert.equal(buy.body.aura, Math.round((10000 - buy.body.trade.aura) * 100) / 100);
+  assert.equal(buy.body.aura, Math.round((START - buy.body.trade.aura) * 100) / 100);
 
   const pf = await api('GET', '/portfolio');
   assert.equal(pf.body.holdings[0].symbol, 'WIFI');
@@ -74,7 +77,7 @@ test('trading moves the price through the AMM', async () => {
   const sell = await api('POST', '/stocks/WIFI/sell', { shares: 100 });
   assert.equal(sell.status, 200);
   assert.ok(sell.body.trade.priceAfter < buy.body.trade.priceAfter, 'selling pushes price down');
-  assert.ok(sell.body.aura < 10000, 'round trip costs fees');
+  assert.ok(sell.body.aura < START, 'round trip costs fees');
   assert.equal((await api('GET', '/portfolio')).body.holdings.length, 0);
 
   const hist = await api('GET', '/stocks/WIFI/history?range=all');
@@ -85,11 +88,11 @@ test('trading moves the price through the AMM', async () => {
 test('cannot spend more aura than you have, or trade logged out', async () => {
   const api = client();
   await api('POST', '/auth/register', { username: 'broke', password: 'nomoney1' });
-  const r = await api('POST', '/stocks/SGMA/buy', { shares: 5000 });
+  const r = await api('POST', '/stocks/SGMA/buy', { shares: 500000 });
   assert.equal(r.status, 400);
   assert.match(r.body.error, /Not enough aura/);
   assert.equal((await client()('POST', '/stocks/SGMA/buy', { shares: 1 })).status, 401);
-  assert.equal((await api('GET', '/auth/me')).body.user.aura, 10000, 'failed trade changes nothing');
+  assert.equal((await api('GET', '/auth/me')).body.user.aura, START, 'failed trade changes nothing');
 });
 
 test('stock list and leaderboard', async () => {

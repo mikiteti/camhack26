@@ -55,7 +55,7 @@ export function MarketPage() {
           ) : (
             <div className="space-y-2">
               <Button className="w-full py-3" onClick={() => openAuth('register')}>
-                Get 10,000 free aura
+                Get 1,000,000 free aura
               </Button>
               <p className="text-center text-xs text-ink-400">Play money. No real value. Pure vibes.</p>
             </div>

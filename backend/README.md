@@ -1,6 +1,6 @@
 # Meme Exchange backend
 
-Express + SQLite API for the CamHack 2026 meme stock exchange. Currency is **aura points**; every new user starts with 10,000.
+Express + SQLite API for the CamHack 2026 meme stock exchange. Currency is **aura points**; every new user starts with 1,000,000.
 
 ## Run it
 
@@ -41,7 +41,7 @@ All responses are JSON. Send requests with `credentials: 'include'` from the fro
 
 | method | path | auth | notes |
 |---|---|---|---|
-| POST | `/api/auth/register` | | `{username, password}` → creates user with 10,000 aura and logs in |
+| POST | `/api/auth/register` | | `{username, password}` → creates user with 1,000,000 aura and logs in |
 | POST | `/api/auth/login` | | `{username, password}` |
 | POST | `/api/auth/logout` | | |
 | GET | `/api/auth/me` | ✓ | current user and aura |

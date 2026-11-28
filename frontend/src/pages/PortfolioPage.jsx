@@ -1,11 +1,11 @@
-// #4 Portfolio: net worth, P&L vs the 10,000 starting aura, holdings, recent trades.
+// #4 Portfolio: net worth, P&L vs the 1,000,000 starting aura, holdings, recent trades.
 import { api } from '../lib/api.js'
 import { fmtAura, fmtPct, fmtPrice, fmtShares, fmtSigned, timeAgo } from '../lib/format.js'
 import { href, usePoll } from '../lib/hooks.js'
 import { useStore } from '../lib/store.jsx'
 import { Button, Card, Change, MemeAvatar, SectionTitle, Skeleton, textFor } from '../components/ui.jsx'
 
-const STARTING_AURA = 10000
+const STARTING_AURA = 1_000_000
 
 export function PortfolioPage() {
   const { user, portfolio: p, openAuth } = useStore()
@@ -57,7 +57,7 @@ export function PortfolioPage() {
               <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                 <span className={`num font-medium ${textFor(pnl)}`}>{fmtSigned(pnl)}</span>
                 <Change pct={pnlPct} chip />
-                <span className="text-ink-400">since you started with 10,000</span>
+                <span className="text-ink-400">since you started with 1,000,000</span>
               </div>
             )}
           </div>

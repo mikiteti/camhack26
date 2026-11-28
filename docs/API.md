@@ -18,7 +18,7 @@ Errors always look like `{ "error": "human readable message" }`.
 
 | Method | Path | Auth | What it does |
 |---|---|---|---|
-| POST | `/auth/register` | | Create an account (gets 10,000 aura) and log in |
+| POST | `/auth/register` | | Create an account (gets 1,000,000 aura) and log in |
 | POST | `/auth/login` | | Log in |
 | POST | `/auth/logout` | | Log out |
 | GET | `/auth/me` | 🔒 | Current user and aura balance |
@@ -40,7 +40,7 @@ Body: `{ "username": "doge", "password": "muchsecure" }`
 - Username: 3–20 letters, numbers or underscores, unique (case-insensitive).
 - Password: 6–72 characters (stored as a bcrypt hash).
 
-`201` → `{ "user": { "id": 1, "username": "doge", "aura": 10000, "created_at": "..." } }` and sets the cookie.
+`201` → `{ "user": { "id": 1, "username": "doge", "aura": 1000000, "created_at": "..." } }` and sets the cookie.
 `409` if the username is taken, `400` if invalid.
 
 ### `POST /auth/login`
@@ -88,7 +88,7 @@ Shows what a trade would cost (buy) or pay out (sell) right now, without doing i
 
 ### `POST /stocks/:symbol/buy`
 Body: `{ "shares": 10 }` (positive, up to 4 decimal places).
-→ `{ "trade": { ...same shape as a quote }, "aura": 9646.5 }` (`aura` is your new balance).
+→ `{ "trade": { ...same shape as a quote }, "aura": 999646.5 }` (`aura` is your new balance).
 `400` if you can't afford it.
 
 ### `POST /stocks/:symbol/sell`
@@ -101,7 +101,7 @@ Each stock is an automated market maker (constant product, `aura × shares = k`)
 
 ### `GET /portfolio`
 ```json
-{ "aura": 9646.5, "holdingsValue": 350.01, "netWorth": 9996.51,
+{ "aura": 999646.5, "holdingsValue": 350.01, "netWorth": 999996.51,
   "holdings": [ { "symbol": "WIFI", "name": "Wifi Reliability", "shares": 10,
     "price": 35.0007, "value": 350.01, "avgCost": 35.3504, "profit": -3.49 } ] }
 ```
@@ -118,7 +118,7 @@ Your most recent trades, newest first (`limit` 1–200).
 
 ### `GET /leaderboard`
 ```json
-{ "leaderboard": [ { "rank": 1, "username": "doge", "aura": 9646.5, "netWorth": 9996.51 } ] }
+{ "leaderboard": [ { "rank": 1, "username": "doge", "aura": 999646.5, "netWorth": 999996.51 } ] }
 ```
 
 ### `GET /health`
