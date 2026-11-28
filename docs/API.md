@@ -149,7 +149,9 @@ or `{ "shares": 10 }` (positive, up to 4 decimal places).
 `MAX_TRADE_SHARE` in config). Bigger trades get a `400`; split them up.
 
 ### `POST /stocks/:symbol/sell`
-Body: `{ "shares": 10 }` → same response shape. `400` if you don't own that many.
+Body: `{ "aura": 1000 }` (sell as few shares as pay out at least that much, fee included) or `{ "shares": 10 }` → same response shape.
+`400` if you don't own that many, or your shares can't pay that much. If what would be left is worth under 0.01 aura, the whole position is sold so no dust is left.
+`GET /stocks/:symbol/quote?side=sell&aura=1000` previews a sell by aura.
 
 Buying, selling or quoting a removed meme gives `410`. The creator of a meme can't sell any of it until
 `creatorLockedUntil` (`403` with `lockedUntil`).

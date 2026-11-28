@@ -44,7 +44,9 @@ export const api = {
   quoteBuy: (symbol, aura) => request(`/stocks/${symbol}/quote?side=buy&aura=${aura}`),
   quote: (symbol, side, shares) => request(`/stocks/${symbol}/quote?side=${side}&shares=${shares}`),
   buy: (symbol, aura) => request(`/stocks/${symbol}/buy`, { method: 'POST', body: { aura } }),
-  sell: (symbol, shares) => request(`/stocks/${symbol}/sell`, { method: 'POST', body: { shares } }),
+  quoteSellAura: (symbol, aura) => request(`/stocks/${symbol}/quote?side=sell&aura=${aura}`),
+  // Sell by the aura you want back ({ aura }) or an exact number of shares ({ shares }).
+  sell: (symbol, amount) => request(`/stocks/${symbol}/sell`, { method: 'POST', body: amount }),
   // listing a meme and reporting one (see docs/API.md "Listing a meme")
   listingInfo: (name = '', symbol = '') =>
     request(`/stocks/listing-info?name=${encodeURIComponent(name)}&symbol=${encodeURIComponent(symbol)}`),
@@ -111,6 +113,14 @@ export function cachedHistory(symbol, range = '24h', maxAgeMs = 10000) {
 // Same constant-product maths as backend/src/amm.js, used only for the MAX button:
 // the most aura one buy can spend: your whole balance, or the cost of the per-trade limit
 // (stock.maxTradeShares), whichever is smaller. Rounded down to whole aura.
+// What selling `shares` right now would pay out, after the fee and slippage.
+export function sellPayout(stock, shares, fee = 0.001) {
+  const A = stock.auraInPool
+  const S = stock.sharesInPool
+  if (!A || !S || !(shares > 0)) return 0
+  return (A - (A * S) / (S + shares)) * (1 - fee)
+}
+
 export function maxBuyAura(stock, balance, fee = 0.001) {
   const A = stock.auraInPool
   const S = stock.sharesInPool

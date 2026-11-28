@@ -49,6 +49,16 @@ export function quoteSell(stock, shares, fee = 0) {
 // What selling `shares` right now would actually pay out, after the fee and slippage.
 // Holdings are valued at this (not spot price x shares), so pumping a thin pool you own
 // most of doesn't show up as a paper gain you could never cash out.
+// Fewest shares that pay out at least `aura` after the fee, rounded up to 4 decimal places.
+// Infinity if the pool can't pay that much at all.
+export function sharesForPayout(stock, aura, fee = 0) {
+  const gross = aura / (1 - fee);
+  if (gross >= stock.aura_reserve) return Infinity;
+  const k = stock.aura_reserve * stock.share_reserve;
+  const shares = k / (stock.aura_reserve - gross) - stock.share_reserve;
+  return Math.ceil(shares * 10_000 - 1e-7) / 10_000;
+}
+
 // Most shares `aura` can buy (fee included), rounded down to 4 decimal places.
 export function sharesForAura(stock, aura, fee = 0) {
   const k = stock.aura_reserve * stock.share_reserve;

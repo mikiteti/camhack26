@@ -1,7 +1,7 @@
 // #2 Pump (buy) / Dump (sell) ticket with a live quote from GET /stocks/:symbol/quote.
 import { IconCash, IconInfoCircle, IconRocket } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
-import { api, maxBuyAura } from "../lib/api.js";
+import { api, maxBuyAura, sellPayout } from "../lib/api.js";
 import { IMPACT_LABELS } from "../lib/fun.js";
 import { fmtAura, fmtPct, fmtPrice, fmtShares } from "../lib/format.js";
 import { memeLook } from "../lib/memes.js";
@@ -9,9 +9,8 @@ import { useStore } from "../lib/store.jsx";
 import { Confetti } from "./Confetti.jsx";
 import { Aura, Button, Card, ErrorNote } from "./ui.jsx";
 
-// Sell presets are share counts; buy presets are a share of your aura balance.
-const SELL_PRESETS = [1, 10, 100];
-const BUY_PRESETS = [0.1, 0.25, 0.5];
+// Presets are a share of your balance (pump) or of your position's value (dump).
+const PRESETS = [0.1, 0.25, 0.5];
 
 // Price impact = how far this trade moves the price. Drives the meter colour.
 function impactLevel(pct) {
@@ -51,7 +50,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
   const { user, aura, openAuth, afterTrade } = useStore();
   const [selectedSide, setSide] = useState("buy");
   const side = stock.delisted ? "sell" : selectedSide;
-  const [inputs, setInputs] = useState({ buy: "1000", sell: "10" }); // buy: aura to spend, sell: shares
+  const [inputs, setInputs] = useState({ buy: "1000", sell: "100" }); // aura to spend / aura to get back
   const input = inputs[side];
   const setInput = (v) => setInputs((x) => ({ ...x, [side]: v }));
   const [quote, setQuote] = useState(null);
@@ -61,12 +60,16 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
   const [celebrate, setCelebrate] = useState(null); // { key, text }
 
   const isBuy = side === "buy";
-  const amount = Number(input); // aura to spend when buying, shares when selling
-  const validAmount =
-    Number.isFinite(amount) &&
-    amount > 0 &&
-    (isBuy ? amount >= 0.01 : Math.round(amount * 10000) === amount * 10000);
-  const debounced = useDebounced(validAmount ? `${side}:${amount}` : null, 250);
+  // Both sides are in aura: what you pump in, or what you want back from a dump.
+  const amount = Number(input);
+  const validAmount = Number.isFinite(amount) && amount >= 0.01;
+  // Max on the dump side sells an exact number of shares (your whole position, or the per-trade
+  // limit), so nothing is left behind. Typing a number switches back to selling by aura.
+  const [exactShares, setExactShares] = useState(null);
+  const debounced = useDebounced(
+    validAmount ? (!isBuy && exactShares ? `shares:${exactShares}` : `${side}:${amount}`) : null,
+    250,
+  );
 
   // Fetch a quote when the amount/side changes, and refresh it every 5 s since prices move.
   useEffect(() => {
@@ -80,7 +83,9 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
     const load = () =>
       (s === "buy"
         ? api.quoteBuy(stock.symbol, n)
-        : api.quote(stock.symbol, s, n)
+        : s === "shares"
+          ? api.quote(stock.symbol, "sell", n)
+          : api.quoteSellAura(stock.symbol, n)
       )
         .then((d) => !cancelled && (setQuote(d.quote), setQuoteError(null)))
         .catch((e) => !cancelled && (setQuote(null), setQuoteError(e.message)));
@@ -93,14 +98,20 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
   }, [stock.symbol, debounced]);
 
   useEffect(() => setTradeError(null), [side, input]);
+  useEffect(() => setExactShares(null), [side, stock.symbol, owned]);
 
-  const maxAmount = isBuy ? (user ? maxBuyAura(stock, aura) : 0) : owned;
+  // Dump side: what your position is worth if sold now, and the most one trade can sell.
+  const maxSellShares = Math.min(owned, stock.maxTradeShares ?? owned);
+  const positionValue = sellPayout(stock, owned);
+  const maxAmount = isBuy
+    ? user ? maxBuyAura(stock, aura) : 0
+    : Math.floor(sellPayout(stock, maxSellShares) * 100) / 100;
   const impactPct = quote
     ? ((quote.priceAfter - quote.priceBefore) / quote.priceBefore) * 100
     : 0;
   const impact = impactLevel(impactPct);
   const cantAfford = isBuy && user && validAmount && amount > aura + 1e-9;
-  const notEnoughShares = !isBuy && validAmount && amount > owned + 1e-9;
+  const notEnoughShares = !isBuy && validAmount && !exactShares && amount > positionValue + 0.01;
 
   const submit = async () => {
     if (!user) return openAuth("register");
@@ -109,7 +120,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
     try {
       const res = isBuy
         ? await api.buy(stock.symbol, amount)
-        : await api.sell(stock.symbol, amount);
+        : await api.sell(stock.symbol, exactShares ? { shares: exactShares } : { aura: amount });
       afterTrade(res);
       setCelebrate({
         key: Date.now(),
@@ -154,7 +165,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
       {/* amount */}
       <label className="mt-5 block">
         <div className="flex items-baseline justify-between text-xs text-ink-400">
-          <span>{isBuy ? "Aura to pump in" : "Shares to dump"}</span>
+          <span>{isBuy ? "Aura to pump in" : "Aura to get back"}</span>
           {user && (
             <span>
               {isBuy ? (
@@ -163,65 +174,66 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
                 </>
               ) : (
                 <>
-                  You own{" "}
-                  <span className="num text-ink-100">{fmtShares(owned)}</span>
+                  Position <Aura value={positionValue} />
                 </>
               )}
             </span>
           )}
         </div>
         <div className="mt-2 flex items-center rounded-2xl bg-ink-800 ring-1 ring-ink-600 focus-within:ring-2 focus-within:ring-accent">
-          {isBuy && (
-            <span className="pl-4 text-2xl font-semibold text-aura">Â</span>
-          )}
+          <span className="pl-4 text-2xl font-semibold text-aura">Â</span>
           <input
             type="number"
             inputMode="decimal"
             min="0"
             step="any"
             value={input}
-            onChange={(e) => setInput(e.target.value)}
-            className={`num w-full min-w-0 bg-transparent py-3.5 pr-4 text-2xl font-semibold outline-none ${isBuy ? "pl-1" : "pl-4"}`}
-            aria-label={isBuy ? "Aura to spend" : "Number of shares to sell"}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setExactShares(null);
+            }}
+            className="num w-full min-w-0 bg-transparent py-3.5 pl-1 pr-4 text-2xl font-semibold outline-none"
+            aria-label={isBuy ? "Aura to spend" : "Aura to get back"}
           />
-          {!isBuy && (
-            <span className="pr-4 text-sm font-medium text-ink-400">
-              {stock.symbol}
-            </span>
-          )}
         </div>
       </label>
 
       <div className="mt-3 grid grid-cols-4 gap-2">
-        {(isBuy ? BUY_PRESETS : SELL_PRESETS).map((n) => {
-          // Buy presets fill in a share of your balance (never more than one trade allows).
-          const value = isBuy ? Math.min(Math.floor(aura * n), maxAmount) : n;
+        {PRESETS.map((n) => {
+          // A share of your balance or position, never more than one trade allows.
+          const base = isBuy ? aura : positionValue;
+          const value = Math.min(Math.floor(base * n * 100) / 100, maxAmount);
           return (
             <button
               key={n}
-              onClick={() =>
-                isBuy && !user ? openAuth("register") : setInput(String(value))
-              }
-              className={`num cursor-pointer rounded-xl py-2 text-sm ring-1 transition ${
+              disabled={user && !isBuy && !value}
+              onClick={() => {
+                if (!user) return openAuth("register");
+                setInput(String(value));
+                setExactShares(null);
+              }}
+              className={`num cursor-pointer rounded-xl py-2 text-sm ring-1 transition disabled:cursor-not-allowed disabled:opacity-40 ${
                 user && amount === value
                   ? "bg-ink-700 text-ink-100 ring-ink-500"
                   : "bg-ink-800/60 text-ink-300 ring-ink-700 hover:text-ink-100"
               }`}
             >
-              {isBuy ? `${n * 100}%` : n}
+              {`${n * 100}%`}
             </button>
           );
         })}
         <button
-          onClick={() =>
-            user ? setInput(String(maxAmount || 0)) : openAuth("register")
-          }
+          onClick={() => {
+            if (!user) return openAuth("register");
+            setInput(String(maxAmount || 0));
+            setExactShares(!isBuy && maxSellShares > 0 ? maxSellShares : null);
+          }}
           disabled={user && !maxAmount}
           className="cursor-pointer rounded-xl bg-accent-soft py-2 text-sm font-semibold text-accent ring-1 ring-accent/30 transition hover:bg-accent hover:text-ink-950 disabled:cursor-not-allowed disabled:opacity-40"
           title={
             isBuy
               ? "Spend your whole balance (up to the most one trade can buy)"
-              : "Fill in all the shares you own"
+              : "Dump your whole position (up to the most one trade can sell)"
           }
         >
           Max
@@ -246,13 +258,20 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
             </QuoteRow>
           </>
         ) : (
-          <QuoteRow label="You get">
-            {quote ? (
-              <Aura value={quote.aura} className="font-semibold" />
-            ) : (
-              <span className="text-ink-400">—</span>
-            )}
-          </QuoteRow>
+          <>
+            <QuoteRow label="You sell">
+              <span className="num font-semibold">
+                {quote ? `${fmtShares(quote.shares)} ${stock.symbol}` : "—"}
+              </span>
+            </QuoteRow>
+            <QuoteRow label="You get, fee included">
+              {quote ? (
+                <Aura value={quote.aura} />
+              ) : (
+                <span className="text-ink-400">—</span>
+              )}
+            </QuoteRow>
+          </>
         )}
         <QuoteRow label="Avg price per share">
           <span className="num">
@@ -313,7 +332,9 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
               (cantAfford &&
                 `Your balance of ${fmtAura(aura)} won’t cover this purchase.`) ||
               (notEnoughShares &&
-                `You own ${fmtShares(owned)} shares of ${stock.symbol}.`) ||
+                (owned > 0
+                  ? `Your ${fmtShares(owned)} ${stock.symbol} would pay out about ${fmtAura(positionValue)}.`
+                  : `You don’t own any ${stock.symbol}.`)) ||
               quoteError}
           </ErrorNote>
         </div>
@@ -348,7 +369,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
               ? "Placing trade…"
               : isBuy
                 ? `Pump ${stock.symbol}${validAmount ? ` for ${fmtAura(amount)}` : ""}`
-                : `Dump ${validAmount ? fmtShares(amount) : ""} ${stock.symbol}`}
+                : `Dump ${stock.symbol}${validAmount ? ` for ${fmtAura(amount)}` : ""}`}
         </Button>
       </div>
 
