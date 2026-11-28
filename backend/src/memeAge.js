@@ -1,18 +1,25 @@
-// Meme Age: how trendy your holdings are right now.
+// Meme Age: how good a trader you are, as an age. Good traders are young, bad ones are boomers.
 //
-// 1. Every stock gets a trendiness score from its 24h change, ranked against the whole market:
-//    the biggest riser scores 1, the biggest faller 0 (ties share the average rank).
-//    The 24h change uses the same reference as the stock list: the last price over a day ago,
-//    or the listing price for stocks younger than a day.
-// 2. Your alignment = the value-weighted average trendiness of what you hold (0-1).
-// 3. Age = 16 + 84 × (1 − alignment): perfectly aligned = 16 years, the opposite = 100 years.
-//    It's just for fun: it doesn't change any rewards. No holdings = no age.
+// 1. Your trading return = (aura from sells + what your holdings would sell for now − aura spent
+//    on buys) ÷ aura spent on buys. Holdings count at their liquidation value (fee and slippage
+//    included), so buying a stock never makes you look better on its own. Daily rewards don't count.
+// 2. Age = 58 − 4.2 × return%, clamped to 16–100: +10% or better is 16, break-even is 58,
+//    −10% or worse is 100.
+// 3. No trades = no age. It's just for fun: it doesn't change any rewards.
+// The card also lists today's biggest risers (24h change, ranked across the market) as tips.
+
+import { config } from './config.js';
+import { liquidationValue } from './amm.js';
 
 export const MIN_AGE = 16;
 export const MAX_AGE = 100;
 
-export function ageForAlignment(alignment) {
-  return Math.round(MIN_AGE + (MAX_AGE - MIN_AGE) * (1 - alignment));
+const MID_AGE = (MIN_AGE + MAX_AGE) / 2; // break-even
+const FULL_SCALE_PCT = 10; // a return of ±10% reaches either end
+
+export function ageForReturn(returnPct) {
+  const years = MID_AGE - (returnPct / FULL_SCALE_PCT) * (MAX_AGE - MID_AGE);
+  return Math.round(Math.min(MAX_AGE, Math.max(MIN_AGE, years)));
 }
 
 // The market trend only changes when a trade happens, so it's cached until price_history grows
@@ -56,29 +63,36 @@ function computeTrend(db) {
 
 // Age details for one user.
 export function memeAge(db, userId, trend = marketTrend(db)) {
-  const byId = new Map(trend.map((t) => [t.id, t]));
-  const holdings = db.prepare('SELECT stock_id, shares FROM holdings WHERE user_id = ? AND shares > 0').all(userId);
-  const parts = holdings
-    .map((h) => {
-      const t = byId.get(h.stock_id);
-      return t ? { symbol: t.symbol, name: t.name, value: t.price * h.shares, trend: t.trend, changePercent24h: t.change } : null;
-    })
-    .filter(Boolean);
-  const total = parts.reduce((s, p) => s + p.value, 0);
   const topRisers = [...trend]
     .sort((a, b) => b.change - a.change)
     .slice(0, 5)
     .map((t) => ({ symbol: t.symbol, name: t.name, changePercent24h: round2(t.change), trend: round2(t.trend) }));
 
-  if (!total) return { years: null, alignment: null, holdings: [], topRisers };
+  const flow = db
+    .prepare(`SELECT COALESCE(SUM(CASE WHEN side = 'buy' THEN aura_amount END), 0) AS bought,
+                     COALESCE(SUM(CASE WHEN side = 'sell' THEN aura_amount END), 0) AS sold
+              FROM trades WHERE user_id = ?`)
+    .get(userId);
+  const rows = db
+    .prepare(`SELECT h.shares, h.cost_basis, s.symbol, s.name, s.aura_reserve, s.share_reserve
+              FROM holdings h JOIN stocks s ON s.id = h.stock_id WHERE h.user_id = ? AND h.shares > 0`)
+    .all(userId);
+  const parts = rows.map((h) => {
+    const value = liquidationValue(h, h.shares, config.tradeFee);
+    return { symbol: h.symbol, name: h.name, value, gainPct: h.cost_basis ? ((value - h.cost_basis) / h.cost_basis) * 100 : 0 };
+  });
+  const held = parts.reduce((s, p) => s + p.value, 0);
 
-  const alignment = parts.reduce((s, p) => s + (p.value / total) * p.trend, 0);
-  const years = ageForAlignment(alignment);
+  if (!flow.bought) return { years: null, returnPct: null, pnl: null, holdings: [], topRisers };
+
+  const pnl = flow.sold + held - flow.bought;
+  const returnPct = (pnl / flow.bought) * 100;
   return {
-    years,
-    alignment: round2(alignment),
+    years: ageForReturn(returnPct),
+    returnPct: round2(returnPct),
+    pnl: round2(pnl),
     holdings: parts
-      .map((p) => ({ symbol: p.symbol, name: p.name, weight: round2(p.value / total), trend: round2(p.trend), changePercent24h: round2(p.changePercent24h) }))
+      .map((p) => ({ symbol: p.symbol, name: p.name, weight: held ? round2(p.value / held) : 0, gainPct: round2(p.gainPct) }))
       .sort((a, b) => b.weight - a.weight),
     topRisers,
   };
