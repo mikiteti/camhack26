@@ -40,6 +40,8 @@ npm run simulate                    # needs a market with no trades yet
 npm run simulate -- --reset         # wipes trades, holdings, price history, reactions and bots first;
                                     # real accounts stay but go back to 100,000 aura
 npm run simulate -- --verify        # just check the existing data is consistent
+npm run simulate -- --advance 7     # fast-forward a week: everything moves 7 days into the past,
+                                    # then the bots trade from then until now (back up the DB first)
 npm run simulate -- --bots 500 --days 14 --trades 40000 --seed 7
 
 # inside the dev Docker setup (from the repo root)
@@ -47,6 +49,8 @@ docker compose -f docker-compose.dev.yml exec backend npm run simulate -- --rese
 ```
 
 It runs in one transaction (about 25 seconds with the defaults), so a running server is not disturbed and a failed run changes nothing. The same seed gives the same history, shifted to end at the current time.
+
+`--advance N` (`src/advance.js`) answers "what happens to our stocks over the next N days?" on an existing market. Every timestamp (trades, price history, holdings, accounts, friends, messages, game days) moves N days back; login sessions don't. Then the existing bots trade from N days ago until now at the market's recent pace, starting from today's pools and balances. Each stock's fair price wanders around its aura rating with its own volatility, hype spikes, panic sells and a market-wide mood. Real players don't trade, so their holdings just ride along, and the run prints each real player's net worth before and after. It's random each run unless you pass `--seed`, and it's checked for consistency at the end.
 
 ## Tables
 
