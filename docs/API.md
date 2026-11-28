@@ -31,6 +31,18 @@ Errors always look like `{ "error": "human readable message" }`.
 | GET | `/portfolio` | 🔒 | Your aura, holdings, profit and net worth |
 | GET | `/trades` | 🔒 | Your recent trades |
 | GET | `/leaderboard` | | Top 50 users by net worth |
+| GET | `/friends` | 🔒 | Your friends and pending requests |
+| POST | `/friends/requests` | 🔒 | Send a friend request by username |
+| POST | `/friends/requests/:id/accept` | 🔒 | Accept a request sent to you |
+| POST | `/friends/requests/:id/decline` | 🔒 | Decline a request, or cancel your own |
+| DELETE | `/friends/:userId` | 🔒 | Unfriend someone |
+| GET | `/friends/feed` | 🔒 | Your friends' recent trades with reactions |
+| POST | `/trades/:id/reactions` | 🔒 | React to a friend's trade |
+| DELETE | `/trades/:id/reactions` | 🔒 | Remove your reaction |
+| POST | `/messages` | 🔒 | Send a friend a short message |
+| GET | `/messages?with=username` | 🔒 | Conversation with one friend |
+| GET | `/social/inbox` | 🔒 | Reactions to your trades + messages to you |
+| POST | `/social/inbox/read` | 🔒 | Mark your inbox as read |
 | GET | `/health` | | Health check |
 
 ## Auth
@@ -113,6 +125,58 @@ Your most recent trades, newest first (`limit` 1–200).
   "aura_amount": 353.5, "price_per_share": 35.3504, "price_after": 35.0007,
   "created_at": "2026-11-28 12:00:00" } ] }
 ```
+
+## Friends & social 🔒
+
+Friends are mutual: you send a request by username, they accept or decline. If they had already sent you a request, sending one back accepts it. Reactions and messages only work between accepted friends (`403` otherwise).
+
+### `GET /friends`
+```json
+{ "friends":  [ { "id": 2, "username": "bob", "since": "2026-11-28T12:00:00Z" } ],
+  "incoming": [ { "requestId": 7, "id": 3, "username": "carol", "createdAt": "..." } ],
+  "outgoing": [ { "requestId": 8, "id": 4, "username": "dave", "createdAt": "..." } ] }
+```
+
+### `POST /friends/requests`
+Body: `{ "username": "bob" }` → `201 { "status": "pending", "friend": { "id", "username" } }`, or `200 { "status": "accepted", ... }` if they'd already asked you.
+`404` unknown user, `400` yourself, `409` already friends or already requested.
+
+### `POST /friends/requests/:id/accept` · `POST /friends/requests/:id/decline`
+Accept is for the person the request was sent to. Decline works for either side (declining or cancelling). → `{ "ok": true }`
+
+### `DELETE /friends/:userId`
+Unfriend. → `{ "ok": true }`, `404` if you weren't friends.
+
+### `GET /friends/feed?limit=30`
+Your friends' most recent trades (`limit` 1–100), newest first.
+```json
+{ "feed": [ { "id": 41, "user": { "id": 2, "username": "bob" }, "symbol": "WIFI", "name": "Wifi Reliability",
+  "side": "buy", "shares": 10, "auraAmount": 351.75, "pricePerShare": 35.175, "createdAt": "...",
+  "reactions": { "rocket": 2, "fire": 1 }, "myReaction": "rocket" } ] }
+```
+
+### `POST /trades/:id/reactions` · `DELETE /trades/:id/reactions`
+Body: `{ "reaction": "rocket" }`, one of `rocket`, `fire`, `diamond`, `laugh`, `skull`, `eyes`. One reaction per person per trade; posting again replaces it. Not allowed on your own trades.
+→ `{ "reactions": { "rocket": 1 }, "myReaction": "rocket" }`
+
+### `POST /messages`
+Body: `{ "to": "bob", "body": "Diamond hands!", "tradeId": 41 }` (`tradeId` optional; must be your or their trade). Body is 1–140 characters.
+→ `201 { "message": { "id", "from": {...}, "to": {...}, "body", "trade": { "id", "symbol", "side", "shares" } | null, "createdAt", "read" } }`
+
+### `GET /messages?with=bob&limit=50`
+The conversation with one friend, oldest first. → `{ "messages": [ ...same shape... ] }`
+
+### `GET /social/inbox?limit=30`
+Reactions to your trades and messages sent to you, newest first, plus how many are unread.
+```json
+{ "unread": 2, "items": [
+  { "type": "reaction", "id": "r5", "from": { "id": 1, "username": "alice" }, "reaction": "diamond",
+    "trade": { "id": 41, "symbol": "WIFI", "side": "buy", "shares": 10 }, "createdAt": "...", "read": false },
+  { "type": "message", "id": "m3", "from": {...}, "to": {...}, "body": "Diamond hands!", "trade": {...}, "createdAt": "...", "read": false } ] }
+```
+
+### `POST /social/inbox/read`
+Marks every reaction and message in your inbox as read. → `{ "ok": true }`
 
 ## Public
 

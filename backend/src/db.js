@@ -66,6 +66,42 @@ CREATE TABLE IF NOT EXISTS price_history (
   recorded_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_price_history_stock_time ON price_history(stock_id, recorded_at);
+
+-- Friends: one row per pair. 'pending' until the addressee accepts; declining deletes the row.
+CREATE TABLE IF NOT EXISTS friendships (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  addressee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status       TEXT    NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted')),
+  created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+  responded_at TEXT,
+  UNIQUE (requester_id, addressee_id),
+  CHECK (requester_id <> addressee_id)
+);
+CREATE INDEX IF NOT EXISTS idx_friendships_addressee ON friendships(addressee_id, status);
+
+-- A friend's reaction to one of your trades. One reaction per person per trade.
+CREATE TABLE IF NOT EXISTS reactions (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  trade_id   INTEGER NOT NULL REFERENCES trades(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id)  ON DELETE CASCADE,
+  reaction   TEXT    NOT NULL,
+  created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+  read_at    TEXT,
+  UNIQUE (trade_id, user_id)
+);
+
+-- Short messages between friends, optionally about a specific trade.
+CREATE TABLE IF NOT EXISTS messages (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_user_id INTEGER NOT NULL REFERENCES users(id)  ON DELETE CASCADE,
+  to_user_id   INTEGER NOT NULL REFERENCES users(id)  ON DELETE CASCADE,
+  body         TEXT    NOT NULL,
+  trade_id     INTEGER REFERENCES trades(id) ON DELETE SET NULL,
+  created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+  read_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_messages_to ON messages(to_user_id, created_at);
 `;
 
 export function openDb(dbPath = config.dbPath) {
