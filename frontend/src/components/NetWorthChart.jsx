@@ -69,7 +69,7 @@ export function NetWorthChart({ username }) {
       {history.error && !points ? (
         <ErrorNote>Couldn’t load net worth history: {history.error.message}</ErrorNote>
       ) : points ? (
-        <PriceChart points={points} range={range} height={240} format={fmtAura} axisFormat={fmtCompact} endTime={timelapse.end} />
+        <PriceChart points={points} range={range} height={240} format={fmtAura} axisFormat={fmtCompact} endTime={timelapse.end} domain={timelapse.domain} />
       ) : (
         <Skeleton className="h-60" />
       )}

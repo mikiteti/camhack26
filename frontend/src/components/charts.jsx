@@ -21,13 +21,14 @@ function trendColor(points) {
   return d > 0 ? UP : d < 0 ? DOWN : FLAT
 }
 
-function project(points, w, h, pad = { t: 0, r: 0, b: 0, l: 0 }) {
+// `domain` ({ t0, t1, lo, hi }) pins the axes instead of fitting them to `points`.
+function project(points, w, h, pad = { t: 0, r: 0, b: 0, l: 0 }, domain = null) {
   const ts = points.map((p) => new Date(p.time).getTime())
   const ps = points.map((p) => p.price)
-  let t0 = Math.min(...ts)
-  let t1 = Math.max(...ts)
-  let lo = Math.min(...ps)
-  let hi = Math.max(...ps)
+  let t0 = domain?.t0 ?? Math.min(...ts)
+  let t1 = domain?.t1 ?? Math.max(...ts)
+  let lo = domain?.lo ?? Math.min(...ps)
+  let hi = domain?.hi ?? Math.max(...ps)
   if (t1 === t0) t0 = t1 - 1
   if (hi === lo) {
     hi += hi * 0.02 || 1
@@ -85,12 +86,13 @@ const timeFmt = (range) =>
 
 const HOUR = 3_600_000
 
-// Plays a chart's whole history: first its first hour, then the rest slides in from the right
-// (the visible span grows by the same factor every frame) until everything is shown.
+// Plays a chart's whole history: the axes are fixed to the final ALL view from the first frame,
+// and the line is drawn from left to right. The tip glides along the line between data points
+// (it is interpolated every frame), so it never jumps when a new point comes in.
 // `loadAll` returns all points; `onDone` runs at the end (e.g. switch the range to ALL).
-// Returns { playing, points, end, start, stop }; `points` is what to draw right now.
-export function useTimelapse(loadAll, onDone, durationMs = 6000) {
-  const [frame, setFrame] = useState(null) // { points, end } while playing
+// Returns { playing, points, end, domain, start, stop }; `points` is what to draw right now.
+export function useTimelapse(loadAll, onDone, durationMs = 7000) {
+  const [frame, setFrame] = useState(null) // { points, end, domain } while playing
   const raf = useRef(0)
   const run = useRef(0) // bumping this cancels whatever is playing
   const done = useRef(onDone)
@@ -105,7 +107,7 @@ export function useTimelapse(loadAll, onDone, durationMs = 6000) {
   const start = useCallback(async () => {
     const me = ++run.current
     cancelAnimationFrame(raf.current)
-    setFrame({ points: null, end: null })
+    setFrame({ points: null, end: null, domain: null })
     let all
     try {
       all = await loadAll()
@@ -120,22 +122,26 @@ export function useTimelapse(loadAll, onDone, durationMs = 6000) {
       return
     }
     const ts = all.map((p) => new Date(p.time).getTime())
+    const ps = all.map((p) => p.price)
     const t0 = ts[0]
-    const total = Math.max(ts.at(-1) - t0, 1)
-    const first = Math.min(HOUR, total)
-    const hold = 0.1 // share of the time spent on the first hour before it starts moving
+    const t1 = Math.max(ts.at(-1), t0 + 1)
+    const domain = { t0, t1, lo: Math.min(...ps), hi: Math.max(...ps) }
     const begin = performance.now()
-    let shown = 0
+    let shown = 1 // points with ts <= the tip
     const tick = (now) => {
       if (run.current !== me) return
       const f = Math.min(1, (now - begin) / durationMs)
-      const e = f < hold ? 0 : (f - hold) / (1 - hold)
-      const end = t0 + first * Math.pow(total / first, e)
+      const ease = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2 // ease in-out
+      const end = t0 + (t1 - t0) * ease
       while (shown < ts.length && ts[shown] <= end) shown++
-      const visible = all.slice(0, Math.max(shown, 1))
-      // reach the right edge with the last known value
-      visible.push({ price: visible.at(-1).price, time: new Date(end).toISOString() })
-      setFrame({ points: visible, end })
+      const visible = all.slice(0, shown)
+      if (shown < ts.length) {
+        // the tip: where the line between the last shown point and the next one is right now
+        const a = shown - 1
+        const k = ts[shown] > ts[a] ? (end - ts[a]) / (ts[shown] - ts[a]) : 1
+        visible.push({ price: ps[a] + (ps[shown] - ps[a]) * k, time: new Date(end).toISOString() })
+      }
+      setFrame({ points: visible, end, domain })
       if (f < 1) raf.current = requestAnimationFrame(tick)
       else {
         setFrame(null)
@@ -150,7 +156,15 @@ export function useTimelapse(loadAll, onDone, durationMs = 6000) {
     cancelAnimationFrame(raf.current)
   }, [])
 
-  return { playing: !!frame, loading: !!frame && !frame.points, points: frame?.points ?? null, end: frame?.end ?? null, start, stop }
+  return {
+    playing: !!frame,
+    loading: !!frame && !frame.points,
+    points: frame?.points ?? null,
+    end: frame?.end ?? null,
+    domain: frame?.domain ?? null,
+    start,
+    stop,
+  }
 }
 
 // The ▶ button that sits next to the range buttons.
@@ -171,17 +185,18 @@ export function TimelapseButton({ timelapse }) {
 }
 
 // Big interactive chart (stock prices, net worth). Hover/touch shows a crosshair.
-// While a timelapse plays, pass `endTime` (ms): the right edge shows that time instead of "now".
-export function PriceChart({ points, range, height = 320, format = fmtPrice, axisFormat = format, endTime = null }) {
+// While a timelapse plays, pass `endTime` (ms, where the line has got to) and `domain` (the fixed axes):
+// the time being played is shown above the tip.
+export function PriceChart({ points, range, height = 320, format = fmtPrice, axisFormat = format, endTime = null, domain = null }) {
   const [wrapRef, width] = useWidth()
   const [hover, setHover] = useState(null)
   const pad = { t: 24, r: 64, b: 28, l: 8 }
 
   const model = useMemo(() => {
     if (!points?.length || !width) return null
-    return project(points, width, height, pad)
+    return project(points, width, height, pad, domain)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [points, width, height])
+  }, [points, width, height, domain])
 
   const color = points ? trendColor(points) : FLAT
   const fmt = timeFmt(endTime != null ? 'all' : range)
@@ -240,8 +255,18 @@ export function PriceChart({ points, range, height = 320, format = fmtPrice, axi
             {fmt.format(model.t0)}
           </text>
           <text x={width - pad.r} y={height - 8} textAnchor="end" className="num fill-ink-400 text-[10px]">
-            {live ? 'now' : fmt.format(endTime)}
+            {live || domain ? 'now' : fmt.format(endTime)}
           </text>
+          {!live && (
+            <text
+              x={Math.min(Math.max(model.xy.at(-1)[0], pad.l + 50), width - pad.r - 50)}
+              y={pad.t - 10}
+              textAnchor="middle"
+              className="num fill-ink-200 text-[10px]"
+            >
+              {fmt.format(endTime)}
+            </text>
+          )}
 
           {hv != null && (
             <g pointerEvents="none">
