@@ -66,6 +66,7 @@ export function useRoute() {
   if (parts[0] === 'friends') return { page: 'friends' }
   if (parts[0] === 'profile') return { page: 'profile' }
   if (parts[0] === 'list') return { page: 'list' }
+  if (parts[0] === 'news') return { page: 'news' }
   return { page: 'market' }
 }
 
@@ -78,6 +79,7 @@ export const href = {
   friends: '#/friends',
   profile: '#/profile',
   list: '#/list',
+  news: '#/news',
 }
 
 // Remembers the previous value of a number to flash green/red when it changes.

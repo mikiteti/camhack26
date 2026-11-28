@@ -1,4 +1,4 @@
-import { IconBriefcase, IconChartLine, IconLogout, IconSparkles, IconTrophy, IconUser, IconUsers } from '@tabler/icons-react'
+import { IconBriefcase, IconChartLine, IconLogout, IconNews, IconSparkles, IconTrophy, IconUser, IconUsers } from '@tabler/icons-react'
 import { useFlash, useRoute, href } from '../lib/hooks.js'
 import { fmtAura } from '../lib/format.js'
 import { useStore } from '../lib/store.jsx'
@@ -43,13 +43,43 @@ function AuraPill({ aura, netWorth }) {
   )
 }
 
+// One nav link: an icon on phones and tablets, the word from laptop width up.
+function NavLink({ l }) {
+  return (
+    <a
+      href={l.to}
+      aria-label={l.label}
+      title={l.label}
+      className={`relative inline-flex items-center gap-1.5 rounded-full px-2 py-1.5 text-sm transition lg:px-3 ${
+        l.active ? 'bg-ink-800 text-ink-100' : 'text-ink-400 hover:text-ink-100'
+      }`}
+    >
+      {l.icon ?? <l.Icon size={18} className="lg:hidden" aria-hidden />}
+      <span className="hidden lg:inline">{l.label}</span>
+      {l.badge > 0 && (
+        <span
+          className="num absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-signal px-1 text-[10px] font-semibold text-white"
+          title={`Unread friend activity (${l.badge})`}
+        >
+          {l.badge > 9 ? '9+' : l.badge}
+        </span>
+      )}
+    </a>
+  )
+}
+
 export function Navbar() {
   const { user, aura, portfolio, unread, me, openAuth, logout } = useStore()
   const route = useRoute()
-  const links = [
-    { label: 'Market', Icon: IconChartLine, to: href.market, active: route.page === 'market' || route.page === 'stock' },
-    { label: 'Portfolio', Icon: IconBriefcase, to: href.portfolio, active: route.page === 'portfolio' },
+  // Left: the market and what's happening in it. Right: your own stuff.
+  const marketLinks = [
+    { label: 'Market', Icon: IconChartLine, to: href.market, active: route.page === 'market' || route.page === 'stock' || route.page === 'list' },
+    { label: 'News', Icon: IconNews, to: href.news, active: route.page === 'news' },
     { label: 'Leaderboard', Icon: IconTrophy, to: href.leaderboard, active: route.page === 'leaderboard' },
+  ]
+  const youLinks = [
+    { label: 'Profile', Icon: IconUser, to: href.profile, active: route.page === 'profile' },
+    { label: 'Portfolio', Icon: IconBriefcase, to: href.portfolio, active: route.page === 'portfolio' },
     { label: 'Friends', Icon: IconUsers, to: href.friends, active: route.page === 'friends', badge: user ? unread : 0 },
   ]
 
@@ -58,75 +88,68 @@ export function Navbar() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2 sm:gap-6">
           <Logo />
-          <nav className="flex items-center gap-0.5 sm:gap-1">
-            {links.map((l) => (
-              <a
-                key={l.to}
-                href={l.to}
-                aria-label={l.label}
-                title={l.label}
-                className={`relative inline-flex items-center gap-1.5 rounded-full px-2 py-1.5 text-sm transition sm:px-3 ${
-                  l.active ? 'bg-ink-800 text-ink-100' : 'text-ink-400 hover:text-ink-100'
-                }`}
-              >
-                {/* icons on phones, words from tablet width up */}
-                <l.Icon size={18} className="sm:hidden" aria-hidden />
-                <span className="hidden sm:inline">{l.label}</span>
-                {l.badge > 0 && (
-                  <span
-                    className="num absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-signal px-1 text-[10px] font-semibold text-white"
-                    title={`Unread friend activity (${l.badge})`}
-                  >
-                    {l.badge > 9 ? '9+' : l.badge}
-                  </span>
-                )}
-              </a>
+          <nav className="flex items-center gap-0.5 lg:gap-1" aria-label="Market">
+            {marketLinks.map((l) => (
+              <NavLink key={l.to} l={l} />
             ))}
           </nav>
         </div>
 
-        <div className="flex items-center gap-2">
-          {user === undefined ? null : user ? (
-            <>
-              <a href={href.portfolio} className="rounded-full"><AuraPill aura={aura} netWorth={portfolio?.netWorth} /></a>
-              <div className="group relative">
-                <a
-                  href={href.profile}
-                  aria-label="Your profile"
-                  className={`grid size-9 cursor-pointer place-items-center rounded-full bg-ink-800 text-sm font-semibold uppercase ring-1 ${route.page === 'profile' ? 'ring-accent' : 'ring-ink-600'}`}
-                >
-                  {user.username[0]}
-                </a>
-                <div className="invisible absolute right-0 top-full pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
-                  <div className="w-56 rounded-xl bg-ink-800 p-1.5 ring-1 ring-ink-600">
-                    <div className="space-y-1.5 px-3 py-2 text-xs text-ink-400">
-                      <div>
-                        Signed in as <span className="font-medium text-ink-100">{user.displayName || `@${user.username}`}</span>
+        <div className="flex items-center gap-1.5 sm:gap-3">
+          {user && (
+            <a href={href.portfolio} className="rounded-full">
+              <AuraPill aura={aura} netWorth={portfolio?.netWorth} />
+            </a>
+          )}
+          <nav className="flex items-center gap-0.5 lg:gap-1" aria-label="You">
+            {youLinks.map((l) =>
+              l.label === 'Profile' && user ? (
+                // Profile also opens the account menu on hover (who you are, log out).
+                <div key={l.to} className="group relative">
+                  <NavLink
+                    l={{
+                      ...l,
+                      icon: (
+                        <span className="grid size-6 place-items-center rounded-full bg-ink-700 text-xs font-semibold uppercase text-ink-100">
+                          {user.username[0]}
+                        </span>
+                      ),
+                    }}
+                  />
+                  <div className="invisible absolute right-0 top-full z-10 pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100 lg:left-0 lg:right-auto">
+                    <div className="w-56 rounded-xl bg-ink-800 p-1.5 ring-1 ring-ink-600">
+                      <div className="space-y-1.5 px-3 py-2 text-xs text-ink-400">
+                        <div>
+                          Signed in as <span className="font-medium text-ink-100">{user.displayName || `@${user.username}`}</span>
+                        </div>
+                        <RankBadge rank={rankFor(me)} />
                       </div>
-                      <RankBadge rank={rankFor(me)} />
+                      <a
+                        href={href.profile}
+                        className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-ink-300 hover:bg-ink-700 hover:text-ink-100"
+                      >
+                        <IconUser size={16} /> Edit profile
+                      </a>
+                      <button
+                        onClick={logout}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-ink-300 hover:bg-ink-700 hover:text-ink-100"
+                      >
+                        <IconLogout size={16} /> Log out
+                      </button>
                     </div>
-                    <a
-                      href={href.profile}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-ink-300 hover:bg-ink-700 hover:text-ink-100"
-                    >
-                      <IconUser size={16} /> Profile
-                    </a>
-                    <button
-                      onClick={logout}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-ink-300 hover:bg-ink-700 hover:text-ink-100"
-                    >
-                      <IconLogout size={16} /> Log out
-                    </button>
                   </div>
                 </div>
-              </div>
-            </>
-          ) : (
+              ) : (
+                <NavLink key={l.to} l={l} />
+              ),
+            )}
+          </nav>
+          {user === null && (
             <>
-              <Button variant="ghost" className="px-4 py-2 max-sm:hidden" onClick={() => openAuth('login')}>
+              <Button variant="ghost" className="px-4 py-2 max-md:hidden" onClick={() => openAuth('login')}>
                 Log in
               </Button>
-              <Button className="px-4 py-2" onClick={() => openAuth('register')}>
+              <Button className="px-3 py-2 sm:px-4" onClick={() => openAuth('register')}>
                 Sign up
               </Button>
             </>

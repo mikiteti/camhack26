@@ -25,6 +25,7 @@ Errors always look like `{ "error": "human readable message" }`.
 | PATCH | `/auth/me` | 🔒 | Edit your profile (username, display name, bio) |
 | POST | `/auth/password` | 🔒 | Change your password |
 | GET | `/stocks` | | All stocks with current price and 24h change |
+| GET | `/news?limit=12` | | Meme news: made-up stories behind real price moves |
 | GET | `/stocks/:symbol` | | One stock |
 | GET | `/stocks/:symbol/history` | | Price points for graphs |
 | GET | `/stocks/:symbol/quote` | | Preview what a trade would cost or pay |
@@ -99,6 +100,17 @@ Signs out your other sessions; the one making the request stays logged in. → `
 ## Stocks
 
 Symbols are case-insensitive (`wifi` = `WIFI`). There are 63 seeded stocks (Wifi Reliability, Shark Panic Index, Goose Aggression Index, Brainrot Index and many more); `GET /stocks` lists them all, and they're defined in `backend/src/seed.js`.
+
+### `GET /news?limit=12`
+Made-up meme news, newest first (max 30). Each story explains a real one-hour price move of 3% or more in the last 24 hours (`celebrity`/`clip` for rises, `cringe`/`overexposed` for falls). `potential` stories flag memes with lots of trades in the last 2 hours but no big move yet. Celebrities are generic roles, never real people. The same move always gets the same story.
+```json
+{ "items": [
+  { "id": "CAPY-1795906800000", "kind": "celebrity", "symbol": "CAPY", "name": "Capybara Popularity",
+    "headline": "A K-pop idol posts \"Capybara Popularity\" to 40M followers", "blurb": "Caption just says \"real\". CAPY jumps 20.0%.",
+    "source": "FYP Insider", "changePercent": 20, "at": "2026-11-28T23:31:00.000Z" },
+  { "id": "HONK-potential-1795906800000", "kind": "potential", "symbol": "HONK", "name": "Goose Aggression Index",
+    "headline": "...", "blurb": "...", "source": "...", "potential": 82, "changePercent": null, "at": "..." } ] }
+```
 
 ### `GET /stocks`
 ```json

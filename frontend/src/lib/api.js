@@ -38,6 +38,7 @@ export const api = {
 
   // stocks
   stocks: () => request('/stocks'),
+  news: (limit = 12) => request(`/news?limit=${limit}`),
   stock: (symbol) => request(`/stocks/${symbol}`),
   history: (symbol, range = '24h') => request(`/stocks/${symbol}/history?range=${range}`),
   // Buys are priced by the aura you spend, sells by the shares you sell.

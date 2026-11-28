@@ -8,6 +8,7 @@ import { stockRoutes } from './routes/stocks.js';
 import { portfolioRoutes } from './routes/portfolio.js';
 import { socialRoutes } from './routes/social.js';
 import { gameRoutes } from './routes/game.js';
+import { createNewsFeed } from './news.js';
 
 // `options.moderate` replaces the OpenAI content check (tests use it).
 export function createApp(db, options = {}) {
@@ -27,6 +28,12 @@ export function createApp(db, options = {}) {
   app.use('/api', portfolioRoutes(db));
   app.use('/api', socialRoutes(db));
   app.use('/api', gameRoutes(db));
+  // Meme news: made-up stories behind real price moves (see news.js).
+  const news = createNewsFeed(db);
+  app.get('/api/news', (req, res) => {
+    const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 12));
+    res.json({ items: news(limit) });
+  });
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
