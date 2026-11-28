@@ -188,15 +188,80 @@ export function roastsAndToasts({ symbol, name, side, id }) {
 // ---------- social: achievements ----------
 // Ids must match ACHIEVEMENT_IDS in backend/src/routes/social.js.
 
+// Badges. `desc` is the one-line summary (tooltips); `meaning` and `how` fill the badge
+// details popup. `ongoing` badges only stay while the condition is still true.
 export const ACHIEVEMENTS = {
-  first_trade: { label: "Baby's first trade", desc: 'Made your first trade', Icon: IconBabyCarriage },
-  whale: { label: 'Whale', desc: 'Spent Â25,000+ in one trade', Icon: IconFish },
-  bought_top: { label: 'Bought the top', desc: 'Bought near the high, then it fell 10%', Icon: IconArrowBigUpLine },
-  sold_bottom: { label: 'Sold the bottom', desc: 'Sold near the low, then it rose 10%', Icon: IconArrowBigDownLine },
-  down_bad: { label: 'Down 90%, still holding', desc: 'A holding 90% below your average cost', Icon: IconMoodSad },
-  paper_hands: { label: 'Paper hands', desc: 'Sold within 5 minutes of buying', Icon: IconFileText },
-  diamond_hands: { label: 'Diamond hands', desc: 'Held a meme untouched for a day', Icon: IconDiamond },
-  night_owl: { label: '3am trader', desc: 'Traded between 3 and 4am', Icon: IconMoon },
-  grim_reaper: { label: 'Grim reaper', desc: 'Gave five RIP reactions', Icon: IconSkull },
-  social_butterfly: { label: 'Social butterfly', desc: 'Made three friends', Icon: IconButterfly },
+  first_trade: {
+    label: "Baby's first trade",
+    desc: 'Made a first trade',
+    meaning: 'The start of a beautiful, financially questionable journey.',
+    how: 'Pump or dump any meme for the first time.',
+    Icon: IconBabyCarriage,
+  },
+  whale: {
+    label: 'Whale',
+    desc: 'Traded Â25,000+ in one go',
+    meaning: 'This trader moves markets. Everyone else feels the splash.',
+    how: 'Pump or dump Â25,000 or more of a meme in a single trade.',
+    Icon: IconFish,
+  },
+  bought_top: {
+    label: 'Bought the top',
+    desc: 'Bought near the high, then it fell 10%',
+    meaning: 'Perfect timing, just pointed the wrong way.',
+    how: 'Pump a meme when it’s within 3% of its highest price that day, then watch it drop 10% or more over the next 24 hours.',
+    Icon: IconArrowBigUpLine,
+  },
+  sold_bottom: {
+    label: 'Sold the bottom',
+    desc: 'Sold near the low, then it rose 10%',
+    meaning: 'Panicked at the exact worst moment. Respect.',
+    how: 'Dump a meme when it’s within 3% of its lowest price that day, then watch it climb 10% or more over the next 24 hours.',
+    Icon: IconArrowBigDownLine,
+  },
+  down_bad: {
+    label: 'Down 90%, still holding',
+    desc: 'Holding a meme worth 10% of what was paid',
+    meaning: 'Loyalty or denial? Nobody can tell any more.',
+    how: 'Keep holding a meme whose price has fallen to 10% or less of what you paid per share. Goes away if it recovers or you sell.',
+    ongoing: true,
+    Icon: IconMoodSad,
+  },
+  paper_hands: {
+    label: 'Paper hands',
+    desc: 'Sold within 5 minutes of buying',
+    meaning: 'Commitment issues, but make it financial.',
+    how: 'Dump a meme less than 5 minutes after pumping it.',
+    Icon: IconFileText,
+  },
+  diamond_hands: {
+    label: 'Diamond hands',
+    desc: 'Held a meme untouched for a day',
+    meaning: 'Unshakeable. Or just forgot the password.',
+    how: 'Hold a meme for 24 hours without buying or selling any of it. Stays while you keep it untouched.',
+    ongoing: true,
+    Icon: IconDiamond,
+  },
+  night_owl: {
+    label: '3am trader',
+    desc: 'Traded between 3 and 4am',
+    meaning: 'Nothing good happens at 3am. Except trades, apparently.',
+    how: 'Make a trade between 3:00 and 3:59am UTC (UK winter time).',
+    Icon: IconMoon,
+  },
+  grim_reaper: {
+    label: 'Grim reaper',
+    desc: 'Gave five RIP reactions',
+    meaning: 'Has watched many portfolios die, and made sure their owners knew.',
+    how: 'React with RIP to friends’ trades five times.',
+    Icon: IconSkull,
+  },
+  social_butterfly: {
+    label: 'Social butterfly',
+    desc: 'Has three friends',
+    meaning: 'Trading is better with witnesses.',
+    how: 'Have three or more friends at the same time. Goes away if you drop below three.',
+    ongoing: true,
+    Icon: IconButterfly,
+  },
 }
