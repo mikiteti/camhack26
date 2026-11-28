@@ -1,4 +1,4 @@
-import { IconBriefcase, IconChartLine, IconDeviceGamepad2, IconRocket, IconSparkles, IconTrophy, IconUsers } from '@tabler/icons-react'
+import { IconBriefcase, IconChartLine, IconDeviceGamepad2, IconSparkles, IconTrophy, IconUsers } from '@tabler/icons-react'
 import { LevelChip } from './game.jsx'
 import { useFlash, useRoute, href } from '../lib/hooks.js'
 import { fmtAura } from '../lib/format.js'
@@ -8,13 +8,14 @@ import { Button, RankBadge } from './ui.jsx'
 
 function Logo() {
   return (
-    <a href={href.market} className="flex items-center gap-2.5 max-sm:hidden" aria-label="MemeX home">
-      <span className="grid size-8 place-items-center rounded-lg bg-ink-800 ring-1 ring-ink-600">
-        <IconRocket size={18} stroke={2} className="text-accent" />
-      </span>
-      <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">
-        Meme<span className="text-signal">X</span>
-      </span>
+    <a href={href.market} className="shrink-0 max-sm:hidden" aria-label="ÂuraFarm home">
+      <img
+        src="/aurafarm_transparent.png"
+        alt=""
+        width={1662}
+        height={427}
+        className="h-auto w-24 lg:w-32"
+      />
     </a>
   )
 }

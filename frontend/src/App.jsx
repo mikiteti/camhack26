@@ -19,7 +19,7 @@ function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0)
     document.title =
-      route.page === 'stock' ? `${route.symbol} · MemeX` : route.page === 'portfolio' ? 'Portfolio · MemeX' : route.page === 'user' ? `@${route.username} · MemeX` : route.page === 'leaderboard' ? 'Leaderboard · MemeX' : route.page === 'friends' ? 'Friends · MemeX' : route.page === 'play' ? 'Play · MemeX' : 'MemeX · Meme Exchange'
+      route.page === 'stock' ? `${route.symbol} · ÂuraFarm` : route.page === 'portfolio' ? 'Portfolio · ÂuraFarm' : route.page === 'user' ? `@${route.username} · ÂuraFarm` : route.page === 'leaderboard' ? 'Leaderboard · ÂuraFarm' : route.page === 'friends' ? 'Friends · ÂuraFarm' : route.page === 'play' ? 'Play · ÂuraFarm' : 'ÂuraFarm · Meme Exchange'
   }, [route.page, route.symbol, route.username])
 
   return (
@@ -45,7 +45,7 @@ function Shell() {
       </main>
       <footer className="border-t border-ink-800">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-ink-400 sm:flex-row sm:px-6">
-          <span>MemeX · CamHack 2026</span>
+          <span>ÂuraFarm · CamHack 2026</span>
           <span className="font-mono">Prices refresh every 5s</span>
         </div>
       </footer>

@@ -17,7 +17,7 @@ export const levelTitle = (level) => LEVEL_TITLES[Math.min(level, LEVEL_TITLES.l
 // Message sent by the "Challenge" button on the game leaderboard.
 export function challengeMessage(me) {
   if (me?.brainrot) return `I scored ${me.brainrot.best}% on the Brainrot Test (${me.brainrot.title}). Your move.`
-  return `I'm level ${me?.level ?? 1} on MemeX. Take the Brainrot Test and try to beat me.`
+  return `I'm level ${me?.level ?? 1} on ÂuraFarm. Take the Brainrot Test and try to beat me.`
 }
 
 // Time until the next UTC midnight, e.g. "7h 12m".

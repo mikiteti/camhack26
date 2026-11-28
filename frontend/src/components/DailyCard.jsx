@@ -64,8 +64,8 @@ async function draw({ user, me, portfolio, trades, unlocked }) {
   // header
   g.fillStyle = C.sage
   g.font = `600 26px ${sans}`
-  g.fillText('MemeX', 64, 84)
-  const afterLogo = 64 + g.measureText('MemeX').width
+  g.fillText('ÂuraFarm', 64, 84)
+  const afterLogo = 64 + g.measureText('ÂuraFarm').width
   g.fillStyle = C.down
   g.fillText('·', afterLogo + 12, 84)
   g.fillStyle = C.muted
@@ -177,7 +177,7 @@ export function DailyCard({ user, me, portfolio, onClose }) {
         )}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-ink-400">Download it and post it in the group chat. Bragging (or crying) encouraged.</p>
-          <a href={url ?? undefined} download={`memex-${user.username}-${new Date().toISOString().slice(0, 10)}.png`}>
+          <a href={url ?? undefined} download={`aurafarm-${user.username}-${new Date().toISOString().slice(0, 10)}.png`}>
             <Button disabled={!url}>
               <IconDownload size={16} /> Download PNG
             </Button>
