@@ -8,12 +8,9 @@ License https://creativecommons.org/licenses/by/4.0/
 
 The following Wikimedia Commons images are displayed in square tiles.
 
-CAPY — Capybara profile, Good Free Photos, public domain dedication.
-https://commons.wikimedia.org/wiki/File:Gfp-capybara.jpg
-
-JET2 — G-DRTL at Antalya Airport, VynedJ, CC BY 4.0.
-https://commons.wikimedia.org/wiki/File:G-DRTL_at_AYT_20241019.jpg
-https://creativecommons.org/licenses/by/4.0/
+CAPY — Capybara in a yuzu bath at Izu Shaboten Zoo, Tatsuo Yamashita, CC BY 2.0.
+https://commons.wikimedia.org/wiki/File:Capybara_Izu_Shaboten_001.jpg
+https://creativecommons.org/licenses/by/2.0/
 
 LEBR — LeBron James in 2022, Erik Drost, CC BY 2.0.
 https://commons.wikimedia.org/wiki/File:Lebron_James_2022small.jpg
@@ -23,10 +20,6 @@ MBAP — Kylian Mbappé in 2019, Sandro Halank, Wikimedia Commons, CC BY-SA 4.0.
 https://commons.wikimedia.org/wiki/File:2019-07-17_SG_Dynamo_Dresden_vs._Paris_Saint-Germain_by_Sandro_Halank%E2%80%93129_(cropped).jpg
 https://creativecommons.org/licenses/by-sa/4.0/
 
-ORNG — Orange tabby, Miscellaneous contributor, CC0 1.0.
-https://commons.wikimedia.org/wiki/File:Orange_Tabby.jpg
-https://creativecommons.org/publicdomain/zero/1.0/
-
 RLOG — Robert Loggia, JohannFarley, CC BY-SA 3.0.
 https://commons.wikimedia.org/wiki/File:Robert_Loggia.jpg
 https://creativecommons.org/licenses/by-sa/3.0/
@@ -34,6 +27,89 @@ https://creativecommons.org/licenses/by-sa/3.0/
 STIRN — Max Stirner by Friedrich Engels, public domain.
 https://commons.wikimedia.org/wiki/File:Y-Stirner.png
 
-TLOAF — Tiger bread, Scalytail, CC BY-SA 3.0.
-https://commons.wikimedia.org/wiki/File:Tigerbread.jpg
-https://creativecommons.org/licenses/by-sa/3.0/
+Meme frames and creator photos are credited by symbol below. The linked pages
+identify the original creators and publishers where available.
+
+SGMA https://knowyourmeme.com/memes/sigma-face
+RIZZ https://knowyourmeme.com/memes/people/kai-cenat
+OHIO https://knowyourmeme.com/memes/cant-even-x-in-ohio-only-in-ohio
+NPC https://knowyourmeme.com/memes/pinkydoll-tiktok-lives-ice-cream-so-good-gang-gang
+GRSS https://knowyourmeme.com/memes/touch-grass
+SKBDI https://www.youtube.com/watch?v=tzD9OxAHtzU
+BRAIN https://knowyourmeme.com/memes/brain-rot-brainrot
+HONK https://knowyourmeme.com/memes/subcultures/untitled-goose-game
+ORNG https://knowyourmeme.com/memes/orange-cat-behavior
+67 https://knowyourmeme.com/memes/67-kid
+MARLN https://www.twitch.tv/marlon
+TOWN https://knowyourmeme.com/memes/huss-huss-huss-in-this-town-everybody-goes-out-partying-except-me
+JUP11 https://knowyourmeme.com/memes/jupiter-incident-2011
+NOV26 https://knowyourmeme.com/memes/remember-november-2026-is-coming
+PBEAR https://knowyourmeme.com/memes/polar-bear-2026
+OALGO https://knowyourmeme.com/memes/meximutt-o-algo
+CLAP https://knowyourmeme.com/memes/black-cat-clapping
+STATE https://knowyourmeme.com/memes/lock-em-up-state-property
+LOCK https://www.youtube.com/watch?v=YCPY93kSk_s
+HI https://knowyourmeme.com/memes/scientists-reveal-the-hi
+MAD https://knowyourmeme.com/memes/i-got-so-mad-trend-meme
+SAY https://knowyourmeme.com/memes/things-to-say
+GAVIN https://knowyourmeme.com/memes/gavin-dorman-10
+JPHIL https://knowyourmeme.com/photos/3323606-jean-philanthrope-jean-phil
+CHILE https://knowyourmeme.com/memes/whew-chile-the-ghetto
+BIDDY https://knowyourmeme.com/memes/biddy-blas-scrib-doon
+BRAH https://knowyourmeme.com/memes/randy-marsh-vs-whats-up-brah
+BUGGN https://knowyourmeme.com/memes/baby-you-buggin
+RUMP https://knowyourmeme.com/memes/ai-rumpelstiltskin-tip-toein-in-my-jordans
+IQMAX https://knowyourmeme.com/memes/iqmaxx-wojak-edits
+LOSER https://knowyourmeme.com/memes/losercore-playlist
+STARK https://knowyourmeme.com/photos/3328242-tony-stark-head-turn-iron-man-looking
+ANAK https://anakin.me/2022/03/
+MALF https://knowyourmeme.com/memes/malfoid-female-draco-malfoy
+KCAT https://www.youtube.com/watch?v=CZkju99UE0M
+MOG https://fomo-fomo.com/sns/trend/we-felt-the-mog-across-the-gym-meme/
+FULL https://www.youtube.com/watch?v=8YBeaoF_zLE
+JUMP https://knowyourmeme.com/memes/jump-rope-toy-soldiers
+CPK https://knowyourmeme.com/memes/cabbage-patch-kid-baby-face-filter
+FISH https://knowyourmeme.com/memes/invest-in-rare-fish-multiple-uncles
+CLAV https://knowyourmeme.com/memes/people/clavicular
+FRAME https://knowyourmeme.com/memes/clavicular-frame-mogged-by-asu-frat-leader
+COOK https://knowyourmeme.com/memes/events/the-cookie-files-cookie-king-allegations
+SMARL https://knowyourmeme.com/memes/silver-surfer-x-marlon-tiktok-edits
+LACY https://www.twitch.tv/lacy
+SEATR https://knowyourmeme.com/memes/fat-silver-surfer
+MFOOL https://knowyourmeme.com/memes/marlon-fooled-the-internet
+NE30 https://knowyourmeme.com/memes/nick-eh-30s-never-back-down-never-what-never-give-up
+DECAY https://knowyourmeme.com/memes/people/fryboy-fryboydb
+JACK https://www.youtube.com/watch?v=54eMKPGc9zI
+TLOAF https://knowyourmeme.com/memes/tiger-loaf
+YLEAN https://knowyourmeme.com/memes/storm-by-gener8ion-featuring-yung-lean-yung-lean-crowd-edits
+GMORT https://knowyourmeme.com/memes/gucci-morty
+JPOL https://knowyourmeme.com/memes/president-glen-powell-john-politics
+NIUL https://knowyourmeme.com/memes/subcultures/niu-lai
+ONCE https://knowyourmeme.com/memes/just-this-once
+DIP https://knowyourmeme.com/memes/three-layer-dip-stack
+MISER https://knowyourmeme.com/memes/misery-girl
+NOTH https://knowyourmeme.com/memes/mbappe-special
+KWEB https://knowyourmeme.com/memes/kwebbelkop-laughing-yourrage-laugh
+ACCUR https://knowyourmeme.com/memes/accuracy-reenactments
+EHH https://knowyourmeme.com/memes/well-drive-a-funky-ehh
+ADRI https://knowyourmeme.com/memes/adrian-eeffoc-brainrot
+CODER https://knowyourmeme.com/memes/code-rot-filter-yep-its-code-rotted-indeed
+AGAR https://knowyourmeme.com/memes/agartha
+EVAN https://knowyourmeme.com/memes/evan-burger-his-last-name-is-burger
+ANDY https://knowyourmeme.com/memes/andy-closing-laptop
+GGEZ https://knowyourmeme.com/memes/ez-ez-clap
+FRUIT https://knowyourmeme.com/memes/ai-fruit-love-island
+MUST https://knowyourmeme.com/memes/kendrick-lamar-mustard
+NAN https://knowyourmeme.com/memes/youre-blatantly-just-not-me-nan
+HUZZ https://knowyourmeme.com/memes/huzz-slang
+LARP https://knowyourmeme.com/memes/larptubers
+TRALA https://knowyourmeme.com/memes/tra-la-la-spongebob
+RWOJ https://knowyourmeme.com/photos/1872523-groomer-wojak
+LANT https://knowyourmeme.com/memes/thoughts-on-lanterns
+NEWCH https://knowyourmeme.com/memes/just-a-chill-guy-my-new-character
+DIH https://knowyourmeme.com/sensitive/memes/dih-slang
+THEO https://knowyourmeme.com/memes/smoove-off-ai-song-blow-your-shit-smooth-off-theo-von-memes
+SKEL https://knowyourmeme.com/memes/skeleton-banging-shield
+PERF https://knowyourmeme.com/memes/performative-male
+TUNG https://knowyourmeme.com/memes/tungsten-cube
+JET2 https://knowyourmeme.com/memes/nothing-beats-a-jet2-holiday

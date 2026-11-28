@@ -81,6 +81,11 @@ export function DirIcon({ d, size = 12 }) {
 
 // Small artwork mark for the ticker tape.
 export function MemeIcon({ symbol, ...props }) {
+  const photo = memePhoto(symbol)
+  if (photo) {
+    const { size = 16, className } = props
+    return <img src={photo} alt="" width={size} height={size} className={`aspect-square shrink-0 rounded object-cover ${className ?? ''}`} loading="lazy" decoding="async" />
+  }
   const artwork = memeArtwork(symbol)
   if (artwork) {
     const { size = 16, className } = props
@@ -118,7 +123,7 @@ export function MemeAvatar({ symbol, size = 'md', round = false }) {
       aria-hidden
     >
       {photo ? (
-        <img src={photo} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+        <img src={photo} alt="" loading="lazy" decoding="async" className="size-full object-cover" style={photoFocus[symbol]} />
       ) : artwork ? (
         <span className={`relative grid place-items-center ${round ? 'size-4/5' : 'size-full'} ${symbol === '67' ? 'grid-cols-2 gap-0.5 px-1' : ''}`}>
           <img
@@ -143,6 +148,14 @@ export function MemeAvatar({ symbol, size = 'md', round = false }) {
       )}
     </span>
   )
+}
+
+const photoFocus = {
+  CLAV: { objectPosition: '20% center' },
+  GAVIN: { objectPosition: 'center 25%' },
+  LOCK: { objectPosition: '20% center' },
+  MUST: { objectPosition: 'center 80%' },
+  RWOJ: { objectPosition: 'center 85%' },
 }
 
 export function Aura({ value, className = '' }) {
