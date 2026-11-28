@@ -87,7 +87,8 @@ export function MemeIcon({ symbol, ...props }) {
 export const textFor = (n) => dirText[direction(n)]
 
 // Icon tile in the meme's colour.
-export function MemeAvatar({ symbol, size = 'md' }) {
+// round: a circle instead of a rounded square, for pill-shaped containers.
+export function MemeAvatar({ symbol, size = 'md', round = false }) {
   const look = memeLook(symbol)
   const sizes = {
     sm: 'size-8 rounded-lg',
@@ -98,11 +99,11 @@ export function MemeAvatar({ symbol, size = 'md' }) {
   const iconSizes = { sm: 18, md: 22, lg: 30, xl: 44 }
   return (
     <span
-      className={`grid shrink-0 place-items-center ring-1 ring-white/10 ${sizes[size]}`}
+      className={`grid shrink-0 place-items-center ring-1 ring-white/10 ${sizes[size]} ${round ? '!rounded-full' : ''}`}
       style={{ background: look.from }}
       aria-hidden
     >
-      <look.Icon size={iconSizes[size]} stroke={2} className="text-white drop-shadow-[0_2px_4px_rgb(0_0_0/0.35)]" />
+      <look.Icon size={round ? Math.round(iconSizes[size] * 0.8) : iconSizes[size]} stroke={2} className="text-white drop-shadow-[0_2px_4px_rgb(0_0_0/0.35)]" />
     </span>
   )
 }

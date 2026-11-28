@@ -96,7 +96,7 @@ export function MemeAgeCard({ refreshKey }) {
                   href={href.stock(t.symbol)}
                   className="inline-flex items-center gap-2 rounded-full bg-ink-800 py-1 pl-1 pr-3 text-xs ring-1 ring-ink-600 transition hover:ring-meme-violet/60"
                 >
-                  <MemeAvatar symbol={t.symbol} size="sm" />
+                  <MemeAvatar symbol={t.symbol} size="sm" round />
                   <span className="font-medium text-ink-100">{t.symbol}</span>
                   <Change pct={t.changePercent24h} className="text-xs" />
                 </a>
