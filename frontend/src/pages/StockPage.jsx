@@ -1,11 +1,11 @@
 // Stock detail: #1 price header + hero line chart, #2 trade ticket, your position.
 import { IconArrowLeft, IconGhost, IconLock, IconTrashX } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtPrice, fmtShares, fmtSigned } from '../lib/format.js'
 import { href, useFlash, usePoll } from '../lib/hooks.js'
 import { useStore } from '../lib/store.jsx'
-import { PriceChart, withNow } from '../components/charts.jsx'
+import { PriceChart, TimelapseButton, useTimelapse, withNow } from '../components/charts.jsx'
 import { TradeTicket } from '../components/TradeTicket.jsx'
 import { Card, Change, ErrorNote, MemeAvatar, Quip, Skeleton, textFor } from '../components/ui.jsx'
 import { EMPTY, pnlQuip } from '../lib/fun.js'
@@ -30,6 +30,17 @@ export function StockPage({ symbol }) {
   const historyPoll = usePoll(() => api.history(symbol, range).then((d) => d.points), 5000, [symbol, range])
 
   const stock = stockPoll.data
+  // Timelapse: replay the whole history, then land on ALL. Any range button stops it.
+  const loadAll = useCallback(
+    () => api.history(symbol, 'all').then((d) => withNow(d.points, stockPoll.data?.price)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [symbol],
+  )
+  const timelapse = useTimelapse(loadAll, () => setRange('all'))
+  const pickRange = (id) => {
+    timelapse.stop()
+    setRange(id)
+  }
   const flash = useFlash(stock?.price)
   const holding = portfolio?.holdings.find((h) => h.symbol === symbol)
 
@@ -46,7 +57,8 @@ export function StockPage({ symbol }) {
     )
   }
 
-  const points = historyPoll.data ? withNow(historyPoll.data, stock?.price) : null
+  const livePoints = historyPoll.data ? withNow(historyPoll.data, stock?.price) : null
+  const points = timelapse.points ?? livePoints
   const rangeChange =
     points && points.length > 1 ? ((points.at(-1).price - points[0].price) / points[0].price) * 100 : 0
   const sinceListing = stock ? ((stock.price - stock.startingPrice) / stock.startingPrice) * 100 : 0
@@ -112,7 +124,11 @@ export function StockPage({ symbol }) {
           <Card className="p-4 sm:p-5">
             <div className="mb-2 flex items-center justify-between gap-3">
               <div className="text-sm text-ink-400">
-                {points && points.length > 1 ? (
+                {timelapse.playing ? (
+                  <>
+                    <Change pct={rangeChange} className="text-sm" /> since listing, timelapse
+                  </>
+                ) : points && points.length > 1 ? (
                   <>
                     <Change pct={rangeChange} className="text-sm" /> in {RANGES.find((r) => r.id === range).label}
                   </>
@@ -124,20 +140,21 @@ export function StockPage({ symbol }) {
                 {RANGES.map((r) => (
                   <button
                     key={r.id}
-                    onClick={() => setRange(r.id)}
+                    onClick={() => pickRange(r.id)}
                     className={`num cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition ${
-                      range === r.id ? 'bg-ink-100 text-ink-950' : 'text-ink-400 hover:text-ink-100'
+                      range === r.id && !timelapse.playing ? 'bg-ink-100 text-ink-950' : 'text-ink-400 hover:text-ink-100'
                     }`}
                   >
                     {r.label}
                   </button>
                 ))}
+                <TimelapseButton timelapse={timelapse} />
               </div>
             </div>
             {historyPoll.error ? (
               <ErrorNote>Couldn't load price history: {historyPoll.error.message}</ErrorNote>
             ) : points ? (
-              <PriceChart points={points} range={range} />
+              <PriceChart points={points} range={range} endTime={timelapse.end} />
             ) : (
               <Skeleton className="h-80" />
             )}

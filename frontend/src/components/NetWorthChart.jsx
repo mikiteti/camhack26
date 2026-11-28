@@ -1,11 +1,11 @@
 // Net worth over time for one user (yours or anyone's), with the same ranges as the stock charts.
 // Holdings are valued at what they'd sell for, so the line ends at the net worth shown above it.
 import { IconChartLine } from '@tabler/icons-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtCompact, fmtSigned } from '../lib/format.js'
 import { usePoll } from '../lib/hooks.js'
-import { PriceChart } from './charts.jsx'
+import { PriceChart, TimelapseButton, useTimelapse } from './charts.jsx'
 import { Card, Change, ErrorNote, Skeleton, textFor } from './ui.jsx'
 
 const RANGES = [
@@ -24,7 +24,13 @@ export function NetWorthChart({ username }) {
     15000,
     [username, range],
   )
-  const points = history.data
+  // Timelapse: replay the whole history, then land on ALL. Any range button stops it.
+  const loadAll = useCallback(
+    () => api.netWorthHistory(username, 'all').then((d) => d.points.map((p) => ({ price: p.value, time: p.time }))),
+    [username],
+  )
+  const timelapse = useTimelapse(loadAll, () => setRange('all'))
+  const points = timelapse.points ?? history.data
   const change = points?.length > 1 ? points.at(-1).price - points[0].price : 0
   const changePct = points?.length > 1 && points[0].price ? (change / points[0].price) * 100 : 0
 
@@ -38,7 +44,7 @@ export function NetWorthChart({ username }) {
           {points && (
             <span>
               <span className={`num font-medium ${textFor(change)}`}>{fmtSigned(change)}</span> <Change pct={changePct} className="text-sm" /> in{' '}
-              {RANGES.find((r) => r.id === range).long}
+              {timelapse.playing ? 'all time, timelapse' : RANGES.find((r) => r.id === range).long}
             </span>
           )}
         </div>
@@ -46,20 +52,24 @@ export function NetWorthChart({ username }) {
           {RANGES.map((r) => (
             <button
               key={r.id}
-              onClick={() => setRange(r.id)}
+              onClick={() => {
+                timelapse.stop()
+                setRange(r.id)
+              }}
               className={`num cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition ${
-                range === r.id ? 'bg-ink-100 text-ink-950' : 'text-ink-400 hover:text-ink-100'
+                range === r.id && !timelapse.playing ? 'bg-ink-100 text-ink-950' : 'text-ink-400 hover:text-ink-100'
               }`}
             >
               {r.label}
             </button>
           ))}
+          <TimelapseButton timelapse={timelapse} />
         </div>
       </div>
       {history.error && !points ? (
         <ErrorNote>Couldn’t load net worth history: {history.error.message}</ErrorNote>
       ) : points ? (
-        <PriceChart points={points} range={range} height={240} format={fmtAura} axisFormat={fmtCompact} />
+        <PriceChart points={points} range={range} height={240} format={fmtAura} axisFormat={fmtCompact} endTime={timelapse.end} />
       ) : (
         <Skeleton className="h-60" />
       )}

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { IconPlayerPlayFilled, IconPlayerStopFilled } from '@tabler/icons-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fmtPrice } from '../lib/format.js'
 
 const UP = 'var(--color-up)'
@@ -80,8 +81,98 @@ const timeFmt = (range) =>
     ? { hour: '2-digit', minute: '2-digit' }
     : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
+// ---------- timelapse ----------
+
+const HOUR = 3_600_000
+
+// Plays a chart's whole history: first its first hour, then the rest slides in from the right
+// (the visible span grows by the same factor every frame) until everything is shown.
+// `loadAll` returns all points; `onDone` runs at the end (e.g. switch the range to ALL).
+// Returns { playing, points, end, start, stop }; `points` is what to draw right now.
+export function useTimelapse(loadAll, onDone, durationMs = 6000) {
+  const [frame, setFrame] = useState(null) // { points, end } while playing
+  const raf = useRef(0)
+  const run = useRef(0) // bumping this cancels whatever is playing
+  const done = useRef(onDone)
+  done.current = onDone
+
+  const stop = useCallback(() => {
+    run.current++
+    cancelAnimationFrame(raf.current)
+    setFrame(null)
+  }, [])
+
+  const start = useCallback(async () => {
+    const me = ++run.current
+    cancelAnimationFrame(raf.current)
+    setFrame({ points: null, end: null })
+    let all
+    try {
+      all = await loadAll()
+    } catch {
+      if (run.current === me) setFrame(null)
+      return
+    }
+    if (run.current !== me) return
+    if (!all || all.length < 2) {
+      setFrame(null)
+      done.current?.()
+      return
+    }
+    const ts = all.map((p) => new Date(p.time).getTime())
+    const t0 = ts[0]
+    const total = Math.max(ts.at(-1) - t0, 1)
+    const first = Math.min(HOUR, total)
+    const hold = 0.1 // share of the time spent on the first hour before it starts moving
+    const begin = performance.now()
+    let shown = 0
+    const tick = (now) => {
+      if (run.current !== me) return
+      const f = Math.min(1, (now - begin) / durationMs)
+      const e = f < hold ? 0 : (f - hold) / (1 - hold)
+      const end = t0 + first * Math.pow(total / first, e)
+      while (shown < ts.length && ts[shown] <= end) shown++
+      const visible = all.slice(0, Math.max(shown, 1))
+      // reach the right edge with the last known value
+      visible.push({ price: visible.at(-1).price, time: new Date(end).toISOString() })
+      setFrame({ points: visible, end })
+      if (f < 1) raf.current = requestAnimationFrame(tick)
+      else {
+        setFrame(null)
+        done.current?.()
+      }
+    }
+    raf.current = requestAnimationFrame(tick)
+  }, [loadAll, durationMs])
+
+  useEffect(() => () => {
+    run.current++
+    cancelAnimationFrame(raf.current)
+  }, [])
+
+  return { playing: !!frame, loading: !!frame && !frame.points, points: frame?.points ?? null, end: frame?.end ?? null, start, stop }
+}
+
+// The ▶ button that sits next to the range buttons.
+export function TimelapseButton({ timelapse }) {
+  return (
+    <button
+      onClick={timelapse.playing ? timelapse.stop : timelapse.start}
+      title={timelapse.playing ? 'Stop the timelapse' : 'Play the whole history as a timelapse'}
+      aria-label={timelapse.playing ? 'Stop timelapse' : 'Play timelapse'}
+      className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition ${
+        timelapse.playing ? 'bg-ink-100 text-ink-950' : 'text-ink-400 hover:text-ink-100'
+      }`}
+    >
+      {timelapse.playing ? <IconPlayerStopFilled size={12} /> : <IconPlayerPlayFilled size={12} />}
+      <span className="hidden sm:inline">Timelapse</span>
+    </button>
+  )
+}
+
 // Big interactive chart (stock prices, net worth). Hover/touch shows a crosshair.
-export function PriceChart({ points, range, height = 320, format = fmtPrice, axisFormat = format }) {
+// While a timelapse plays, pass `endTime` (ms): the right edge shows that time instead of "now".
+export function PriceChart({ points, range, height = 320, format = fmtPrice, axisFormat = format, endTime = null }) {
   const [wrapRef, width] = useWidth()
   const [hover, setHover] = useState(null)
   const pad = { t: 24, r: 64, b: 28, l: 8 }
@@ -93,7 +184,8 @@ export function PriceChart({ points, range, height = 320, format = fmtPrice, axi
   }, [points, width, height])
 
   const color = points ? trendColor(points) : FLAT
-  const fmt = timeFmt(range)
+  const fmt = timeFmt(endTime != null ? 'all' : range)
+  const live = endTime == null
 
   const onMove = (e) => {
     if (!model) return
@@ -106,6 +198,8 @@ export function PriceChart({ points, range, height = 320, format = fmtPrice, axi
     setHover(best)
   }
 
+  // The hovered point, if it still exists (a timelapse changes the points under the cursor).
+  const hv = model && hover != null && hover < model.xy.length ? hover : null
   const gridYs = model ? [0, 0.25, 0.5, 0.75, 1].map((f) => model.lo + (model.hi - model.lo) * f) : []
 
   return (
@@ -138,39 +232,41 @@ export function PriceChart({ points, range, height = 320, format = fmtPrice, axi
 
           {/* live dot at the latest price */}
           <circle cx={model.xy.at(-1)[0]} cy={model.xy.at(-1)[1]} r="4" fill={color} />
-          <circle cx={model.xy.at(-1)[0]} cy={model.xy.at(-1)[1]} r="9" fill={color} opacity="0.2" className="animate-pulse-dot" style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
+          {live && (
+            <circle cx={model.xy.at(-1)[0]} cy={model.xy.at(-1)[1]} r="9" fill={color} opacity="0.2" className="animate-pulse-dot" style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
+          )}
 
           <text x={pad.l} y={height - 8} className="num fill-ink-400 text-[10px]">
             {fmt.format(model.t0)}
           </text>
           <text x={width - pad.r} y={height - 8} textAnchor="end" className="num fill-ink-400 text-[10px]">
-            now
+            {live ? 'now' : fmt.format(endTime)}
           </text>
 
-          {hover != null && (
+          {hv != null && (
             <g pointerEvents="none">
               <line
-                x1={model.xy[hover][0]}
-                x2={model.xy[hover][0]}
+                x1={model.xy[hv][0]}
+                x2={model.xy[hv][0]}
                 y1={pad.t}
                 y2={height - pad.b}
                 stroke="rgb(149 186 149 / 0.35)"
                 strokeDasharray="3 3"
               />
-              <circle cx={model.xy[hover][0]} cy={model.xy[hover][1]} r="5" fill="var(--color-ink-950)" stroke={color} strokeWidth="2" />
+              <circle cx={model.xy[hv][0]} cy={model.xy[hv][1]} r="5" fill="var(--color-ink-950)" stroke={color} strokeWidth="2" />
             </g>
           )}
         </svg>
       )}
 
-      {model && hover != null && (
+      {model && hv != null && (
         <div
           className="pointer-events-none absolute top-0 -translate-x-1/2 rounded-lg bg-ink-800 px-2.5 py-1.5 text-center ring-1 ring-ink-600"
-          style={{ left: Math.min(Math.max(model.xy[hover][0], 60), width - 60) }}
+          style={{ left: Math.min(Math.max(model.xy[hv][0], 60), width - 60) }}
         >
-          <div className="num text-sm font-semibold">{format(points[hover].price)}</div>
+          <div className="num text-sm font-semibold">{format(points[hv].price)}</div>
           <div className="num text-[10px] text-ink-400">
-            {hover === points.length - 1 ? 'now' : fmt.format(new Date(points[hover].time))}
+            {hv === points.length - 1 && live ? 'now' : fmt.format(new Date(points[hv].time))}
           </div>
         </div>
       )}
