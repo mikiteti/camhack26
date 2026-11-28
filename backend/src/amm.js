@@ -3,7 +3,34 @@
 // Buying shares removes them from the pool and adds aura, so the price goes up.
 // Selling does the opposite. Bigger trades get worse average prices (slippage).
 
+import { config } from './config.js';
+
 export const spotPrice = (stock) => stock.aura_reserve / stock.share_reserve;
+export const DECAY_GRACE_MS = 5 * 60_000;
+export const DECAY_HALF_LIFE_MS = 5 * 86_400_000;
+
+export function decayedPrice(price, listingPrice, activityTime, now) {
+  const elapsed = now - activityTime - DECAY_GRACE_MS;
+  const floor = listingPrice * 0.01;
+  if (elapsed <= 0 || price <= floor) return price;
+  return Math.max(floor, price * 2 ** (-(elapsed / DECAY_HALF_LIFE_MS) * config.decayAcceleration));
+}
+
+export const timeMs = (sqliteTime) => Date.parse(sqliteTime.replace(' ', 'T') + 'Z');
+export const sqlTimestamp = (ms) => new Date(ms).toISOString().slice(0, -1).replace('T', ' ');
+
+export function poolAt(stock, now, activityTime = timeMs(stock.activity_at)) {
+  const price = spotPrice(stock);
+  const current = decayedPrice(price, stock.starting_price, activityTime, now);
+  if (current === price) return stock;
+  // Move along the same constant-product curve before quoting the swap.
+  const scale = Math.sqrt(current / price);
+  return {
+    ...stock,
+    aura_reserve: stock.aura_reserve * scale,
+    share_reserve: stock.share_reserve / scale,
+  };
+}
 
 export const round = (n, dp = 4) => Math.round(n * 10 ** dp) / 10 ** dp;
 

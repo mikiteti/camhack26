@@ -4,13 +4,15 @@ import { openDb } from '../src/db.js';
 import { seed } from '../src/seed.js';
 import { createApp } from '../src/app.js';
 import { config } from '../src/config.js';
+import { DECAY_GRACE_MS, poolAt, round, spotPrice, sqlTimestamp } from '../src/amm.js';
+import { verifyMarket } from '../src/simulate.js';
 
 const START = config.startingAura;
 
-let server, base;
+let db, server, base;
 
 before(async () => {
-  const db = openDb(':memory:');
+  db = openDb(':memory:');
   seed(db);
   server = createApp(db).listen(0);
   await new Promise((r) => server.once('listening', r));
@@ -103,4 +105,50 @@ test('stock list and leaderboard', async () => {
   const lb = await api('GET', '/leaderboard');
   assert.equal(lb.body.leaderboard[0].rank, 1);
   assert.equal((await api('GET', '/stocks/NOPE')).status, 404);
+});
+
+test('inactivity honors grace, accelerated half-life, and floor while preserving k', () => {
+  const stock = { aura_reserve: 10_000, share_reserve: 100, starting_price: 100 };
+  const halfLife = 5 * 86_400_000 / config.decayAcceleration;
+  assert.equal(poolAt(stock, DECAY_GRACE_MS, 0), stock);
+  const half = poolAt(stock, DECAY_GRACE_MS + halfLife, 0);
+  assert.equal(round(spotPrice(half)), 50);
+  assert.equal(round(half.aura_reserve * half.share_reserve), 1_000_000);
+  assert.equal(spotPrice(poolAt(stock, DECAY_GRACE_MS + 20 * halfLife, 0)), 1);
+  const belowFloor = { ...stock, aura_reserve: 50 };
+  assert.equal(poolAt(belowFloor, DECAY_GRACE_MS + halfLife, 0), belowFloor);
+});
+
+test('history, quotes, trades and valuations agree after inactivity', async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const api = client();
+  await api('POST', '/auth/register', { username: 'decaytrader', password: 'stonks123' });
+  const { stock: listing } = (await api('GET', '/stocks/WIFI')).body;
+  const halfLife = 5 * 86_400_000 / config.decayAcceleration;
+  // Advance from the actual trade timestamp, then avoid waiting in real time.
+  const firstBuy = (await api('POST', '/stocks/WIFI/buy', { shares: 100 })).body;
+  const tradeTime = sqlTimestamp(now);
+  now += Math.round(DECAY_GRACE_MS + halfLife);
+  const { stock } = (await api('GET', '/stocks/WIFI')).body;
+  assert.ok(Math.abs(stock.price - firstBuy.trade.priceAfter / 2) < 0.0001);
+  assert.equal(stock.startingPrice, listing.startingPrice);
+  const history = (await api('GET', '/stocks/WIFI/history?range=all')).body.points;
+  assert.equal(history.at(-1).price, stock.price);
+  assert.equal(history.at(-1).time, new Date(now).toISOString());
+  assert.ok(history.some((p) => p.time === new Date(tradeTime.replace(' ', 'T') + 'Z').toISOString()
+    && p.price === firstBuy.trade.priceAfter));
+  const portfolio = (await api('GET', '/portfolio')).body;
+  assert.equal(portfolio.holdings[0].price, stock.price);
+  const { leaderboard } = (await api('GET', '/leaderboard')).body;
+  assert.equal(leaderboard.find((row) => row.username === 'decaytrader').netWorth, portfolio.netWorth);
+  const { quote } = (await api('GET', '/stocks/WIFI/quote?side=sell&shares=25')).body;
+  assert.equal(quote.priceBefore, stock.price);
+  assert.equal(db.prepare('SELECT activity_at FROM stocks_with_activity WHERE symbol = ?').get('WIFI').activity_at, tradeTime);
+  const sale = await api('POST', '/stocks/WIFI/sell', { shares: 25 });
+  assert.equal(sale.status, 200);
+  assert.deepEqual(sale.body.trade, quote);
+  now += DECAY_GRACE_MS;
+  assert.equal((await api('GET', '/stocks/WIFI')).body.stock.price, quote.priceAfter);
+  assert.deepEqual(verifyMarket(db), []);
 });

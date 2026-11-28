@@ -17,7 +17,7 @@ import bcrypt from 'bcryptjs';
 import { config } from './config.js';
 import { openDb, transaction } from './db.js';
 import { seed, SEED_STOCKS } from './seed.js';
-import { quoteBuy, quoteSell } from './amm.js';
+import { DECAY_HALF_LIFE_MS, decayedPrice, poolAt, quoteBuy, quoteSell, spotPrice } from './amm.js';
 
 export const DEFAULTS = {
   bots: 2000, // simulated traders, each starting with config.startingAura
@@ -187,6 +187,7 @@ export function simulate(db, options = {}) {
       buzz: 0, // how much attention events are bringing right now
       a: 0, // pool aura reserve
       s: 0, // pool share reserve
+      activityTime: start,
       holders: [], // bot indexes currently holding this stock
     };
   });
@@ -196,8 +197,13 @@ export function simulate(db, options = {}) {
   // get deeper pools. Buying from p0 to T in a pool that ends with R aura costs R*(1-sqrt(p0/T)).
   const budget = opts.investedShare * opts.bots * startAura;
   const unitCost = stocks.reduce((sum, st) => sum + st.depthWeight * (1 - Math.sqrt(st.startFrac)), 0);
+  // Budget for decay at target depth throughout the run so bots can still
+  // replenish liquidity. Aura reserves decay at half the log-price rate.
+  const modeledHalfLives = (end - start) / DECAY_HALF_LIFE_MS * config.decayAcceleration;
+  const depthWeight = stocks.reduce((sum, st) => sum + st.depthWeight, 0);
+  const replacementCost = depthWeight * modeledHalfLives * Math.LN2 / 2;
   for (const st of stocks) {
-    const endAura = (budget / unitCost) * st.depthWeight;
+    const endAura = (budget / (unitCost + replacementCost)) * st.depthWeight;
     const endShares = endAura / st.target;
     st.s = endShares / Math.sqrt(st.startFrac);
     st.a = st.s * st.startPrice;
@@ -262,8 +268,9 @@ export function simulate(db, options = {}) {
     'INSERT INTO users (username, password_hash, aura, is_bot, created_at) VALUES (?, ?, ?, 1, ?)',
   );
   const insertTrade = db.prepare(`
-    INSERT INTO trades (user_id, stock_id, side, shares, aura_amount, price_per_share, price_after, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+    INSERT INTO trades (user_id, stock_id, side, shares, aura_amount, price_per_share, price_after,
+      created_at, decay_aura, decay_shares)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const insertPrice = db.prepare('INSERT INTO price_history (stock_id, price, recorded_at) VALUES (?, ?, ?)');
 
   db.prepare('DELETE FROM price_history').run();
@@ -305,13 +312,14 @@ export function simulate(db, options = {}) {
     return null;
   };
 
-  const buy = (b, stIdx, st, auraBudget, t) => {
+  const buy = (b, stIdx, st, pool, auraBudget, t) => {
     const spend = Math.min(auraBudget, b.cash);
     if (spend < 10) return;
     // shares that `spend` aura buys, fee included
-    const shares = floor4(st.s - (st.a * st.s) / (st.a + spend / (1 + fee)));
+    const { aura_reserve: a, share_reserve: s } = pool;
+    const shares = floor4(s - (a * s) / (a + spend / (1 + fee)));
     if (shares < 0.0001) return;
-    const q = quoteBuy({ aura_reserve: st.a, share_reserve: st.s }, shares, fee);
+    const q = quoteBuy(pool, shares, fee);
     if (q.aura > b.cash) return;
     b.cash -= q.aura;
     const h = b.holdings.get(stIdx);
@@ -322,14 +330,14 @@ export function simulate(db, options = {}) {
       b.holdings.set(stIdx, { shares, cost: q.aura });
       st.holders.push(b);
     }
-    record(b, st, q, t);
+    record(b, st, pool, q, t);
   };
 
-  const sell = (b, stIdx, st, shares, t) => {
+  const sell = (b, stIdx, st, pool, shares, t) => {
     const h = b.holdings.get(stIdx);
     shares = shares >= h.shares * 0.98 ? h.shares : floor4(shares);
-    if (shares < 0.0001 || shares * (st.a / st.s) < 5) return; // nobody bothers selling crumbs
-    const q = quoteSell({ aura_reserve: st.a, share_reserve: st.s }, shares, fee);
+    if (shares < 0.0001 || shares * spotPrice(pool) < 5) return; // nobody bothers selling crumbs
+    const q = quoteSell(pool, shares, fee);
     b.cash += q.aura;
     const remaining = round4(h.shares - shares);
     if (remaining <= 1e-9) {
@@ -339,13 +347,15 @@ export function simulate(db, options = {}) {
       h.cost *= remaining / h.shares;
       h.shares = remaining;
     }
-    record(b, st, q, t);
+    record(b, st, pool, q, t);
   };
 
-  const record = (b, st, q, t) => {
+  const record = (b, st, pool, q, t) => {
+    insertTrade.run(b.id, st.id, q.side, q.shares, q.aura, q.pricePerShare, q.priceAfter, sqlTime(t),
+      pool.aura_reserve - st.a, pool.share_reserve - st.s);
     st.a = q.newAuraReserve;
     st.s = q.newShareReserve;
-    insertTrade.run(b.id, st.id, q.side, q.shares, q.aura, q.pricePerShare, q.priceAfter, sqlTime(t));
+    st.activityTime = t;
     insertPrice.run(st.id, q.priceAfter, sqlTimeMs(t));
     tradeCount++;
   };
@@ -375,7 +385,7 @@ export function simulate(db, options = {}) {
       st.ou += -1.0 * st.ou * dtDays + st.vol * Math.sqrt(dtDays) * r.normal();
       const lt = logTarget(st, x, t, marketMood);
       targets[i] = Math.exp(lt);
-      gaps[i] = lt - Math.log(st.a / st.s);
+      gaps[i] = lt - Math.log(decayedPrice(st.a / st.s, st.startPrice, st.activityTime, t));
       const w = st.popularity * (1 + 3 * Math.min(st.buzz, 2)) * (1 + 5 * Math.min(Math.abs(gaps[i]), 1));
       weights[i] = w;
       totalWeight += w;
@@ -392,7 +402,10 @@ export function simulate(db, options = {}) {
       let i = 0;
       while (i < stocks.length - 1 && roll >= weights[i]) roll -= weights[i++];
       const st = stocks[i];
-      const price = st.a / st.s;
+      const pool = poolAt(
+        { aura_reserve: st.a, share_reserve: st.s, starting_price: st.startPrice }, tt, st.activityTime,
+      );
+      const price = spotPrice(pool);
       const gap = Math.log(targets[i] / price);
       const k = st.a * st.s;
 
@@ -402,12 +415,12 @@ export function simulate(db, options = {}) {
         const usual = b.cash * clamp(0.05 * b.size * Math.exp(0.5 * r.normal()), 0.01, 0.7);
         let amount;
         if (gap > 0.01) {
-          const toFair = (Math.sqrt(k * targets[i]) - st.a) * (1 + fee);
+          const toFair = (Math.sqrt(k * targets[i]) - pool.aura_reserve) * (1 + fee);
           amount = Math.min(usual * 2.5, Math.max(toFair * r.uni(0.2, 1.0), usual * 0.2));
         } else {
           amount = usual * 0.25; // a punt against the trend
         }
-        buy(b, i, st, amount, tt);
+        buy(b, i, st, pool, amount, tt);
       } else {
         if (!st.holders.length) continue;
         let b = null;
@@ -421,12 +434,12 @@ export function simulate(db, options = {}) {
         if (b.paperHands && (fear > 0.3 || gap < -0.25) && r.next() < 0.6) {
           shares = held; // panic sell
         } else if (gap < -0.01) {
-          const toFair = Math.sqrt(k / targets[i]) - st.s;
+          const toFair = Math.sqrt(k / targets[i]) - pool.share_reserve;
           shares = Math.min(held * r.uni(0.3, 1.0), Math.max(toFair * r.uni(0.2, 1.0), held * 0.1));
         } else {
           shares = held * r.uni(0.05, 0.35); // taking some profit
         }
-        sell(b, i, st, shares, tt);
+        sell(b, i, st, pool, shares, tt);
       }
     }
   }
@@ -449,16 +462,19 @@ export function simulate(db, options = {}) {
   }
 
   // ---- summary
-  const ratios = stocks.map((st) => st.a / st.s / st.target).sort((p, q) => p - q);
-  const impact = stocks
-    .map((st) => {
-      const after = st.a + startAura / (1 + fee);
-      return (after * after) / (st.a * st.s) / (st.a / st.s) - 1; // price change from a 1M aura buy
+  const finalPools = stocks.map((st) => poolAt(
+    { aura_reserve: st.a, share_reserve: st.s, starting_price: st.startPrice }, end, st.activityTime,
+  ));
+  const ratios = finalPools.map((pool, i) => spotPrice(pool) / stocks[i].target).sort((p, q) => p - q);
+  const impact = finalPools
+    .map(({ aura_reserve: aura }) => {
+      const after = aura + startAura / (1 + fee);
+      return (after / aura) ** 2 - 1; // price change from a 1M aura buy
     })
     .sort((p, q) => p - q);
   const mid = (arr) => arr[Math.floor(arr.length / 2)];
   const netWorths = bots
-    .map((b) => b.cash + [...b.holdings].reduce((s, [i, h]) => s + h.shares * (stocks[i].a / stocks[i].s), 0))
+    .map((b) => b.cash + [...b.holdings].reduce((s, [i, h]) => s + h.shares * spotPrice(finalPools[i]), 0))
     .sort((p, q) => p - q);
   return {
     from: new Date(start).toISOString(),
@@ -514,8 +530,8 @@ export function verifyMarket(db, startingAura = config.startingAura) {
 
   for (const s of db.prepare(`
       SELECT s.id, s.symbol, s.starting_price, s.aura_reserve, s.share_reserve,
-        COALESCE(SUM(CASE WHEN t.side = 'buy' THEN t.aura_amount ELSE -t.aura_amount END), 0) AS auraIn,
-        COALESCE(SUM(CASE WHEN t.side = 'buy' THEN t.shares ELSE -t.shares END), 0) AS sharesOut,
+        COALESCE(SUM((CASE WHEN t.side = 'buy' THEN t.aura_amount ELSE -t.aura_amount END) + t.decay_aura), 0) AS auraIn,
+        COALESCE(SUM((CASE WHEN t.side = 'buy' THEN t.shares ELSE -t.shares END) - t.decay_shares), 0) AS sharesOut,
         (SELECT price_after FROM trades WHERE stock_id = s.id ORDER BY id DESC LIMIT 1) AS lastTradePrice,
         (SELECT price FROM price_history WHERE stock_id = s.id ORDER BY recorded_at DESC, id DESC LIMIT 1) AS lastHistoryPrice
       FROM stocks s LEFT JOIN trades t ON t.stock_id = s.id GROUP BY s.id`).all()) {

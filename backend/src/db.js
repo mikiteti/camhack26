@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
+import { decayedPrice, timeMs } from './amm.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -54,6 +55,8 @@ CREATE TABLE IF NOT EXISTS trades (
   aura_amount     REAL    NOT NULL CHECK (aura_amount >= 0), -- aura paid (buy) or received (sell)
   price_per_share REAL    NOT NULL,
   price_after     REAL    NOT NULL,
+  decay_aura      REAL    NOT NULL DEFAULT 0,
+  decay_shares    REAL    NOT NULL DEFAULT 0,
   created_at      TEXT    NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_trades_user  ON trades(user_id, created_at);
@@ -67,6 +70,13 @@ CREATE TABLE IF NOT EXISTS price_history (
   recorded_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_price_history_stock_time ON price_history(stock_id, recorded_at);
+
+CREATE VIEW IF NOT EXISTS stocks_with_activity AS
+SELECT s.*, COALESCE(
+  (SELECT recorded_at FROM price_history WHERE stock_id = s.id ORDER BY recorded_at DESC, id DESC LIMIT 1),
+  s.created_at
+) AS activity_at
+FROM stocks s;
 
 -- Friends: one row per pair. 'pending' until the addressee accepts; declining deletes the row.
 CREATE TABLE IF NOT EXISTS friendships (
@@ -110,7 +120,9 @@ export function openDb(dbPath = config.dbPath) {
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA);
-  migrate(db);
+  transaction(db, () => migrate(db));
+  db.function('decayed_price', (price, listing, activity, now) =>
+    price == null ? null : decayedPrice(price, listing, timeMs(activity), now));
   return db;
 }
 
@@ -118,6 +130,10 @@ export function openDb(dbPath = config.dbPath) {
 function migrate(db) {
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!userCols.includes('is_bot')) db.exec('ALTER TABLE users ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0');
+  const tradeCols = db.prepare('PRAGMA table_info(trades)').all().map((c) => c.name);
+  for (const column of ['decay_aura', 'decay_shares']) {
+    if (!tradeCols.includes(column)) db.exec(`ALTER TABLE trades ADD COLUMN ${column} REAL NOT NULL DEFAULT 0`);
+  }
 }
 
 // Run fn inside a transaction; roll back if it throws.

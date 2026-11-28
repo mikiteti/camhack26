@@ -1,3 +1,5 @@
+const decayAcceleration = Number(process.env.DECAY_ACCELERATION ?? 24);
+
 // Central place for settings. Everything can be overridden with environment variables.
 export const config = {
   port: Number(process.env.PORT) || 3000,
@@ -14,6 +16,7 @@ export const config = {
     .filter(Boolean),
   // AMM trading fee, as a fraction (0.01 = 1%). Fee stays in the pool, so it nudges price up.
   tradeFee: Number(process.env.TRADE_FEE ?? 0.01),
+  decayAcceleration: Number.isFinite(decayAcceleration) && decayAcceleration > 0 ? decayAcceleration : 24,
   // How many shares each new stock's pool starts with. Bigger = less price movement per trade.
   initialShareReserve: Number(process.env.INITIAL_SHARE_RESERVE) || 1_000_000,
 };

@@ -17,6 +17,7 @@ services:
       DB_PATH: /app/data/exchange.db
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       COOKIE_SECURE: "false"
+      DECAY_ACCELERATION: ${DECAY_ACCELERATION:-24}
     volumes:
       - ./backend:/app
       # Keep the container's node_modules separate from your Mac's copy.

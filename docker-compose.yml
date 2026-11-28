@@ -11,6 +11,7 @@ services:
       # the bundled frontend goes through nginx on the same origin.
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      DECAY_ACCELERATION: ${DECAY_ACCELERATION:-24}
     volumes:
       - exchange-data:/app/data
     restart: unless-stopped
