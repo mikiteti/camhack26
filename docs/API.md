@@ -50,6 +50,7 @@ Errors always look like `{ "error": "human readable message" }`.
 | GET | `/game/profile?user=` | 🔒 | XP, level, streak, best Brainrot score (you or a friend) |
 | GET | `/game/quiz` | 🔒 | 10 random Brainrot Test questions |
 | POST | `/game/quiz` | 🔒 | Submit answers, get your Brainrot score |
+| GET | `/game/age` | 🔒 | Your Meme Age: how trendy your holdings are (just for fun) |
 | POST | `/game/daily` | 🔒 | Claim today's reward (streak, XP, aura) |
 | GET | `/game/quests` | 🔒 | Today's three quests with progress |
 | POST | `/game/quests/:id/claim` | 🔒 | Claim a finished quest's XP |
@@ -229,6 +230,17 @@ Leave out `user` for your own; friends only otherwise (`403`).
 → `201 { "result": { "score": 73, "title": "Brainrot Enjoyer", "blurb": "...", "xpEarned": 35, "best": 73, "newBest": true }, "profile": {...}, "leveledUp": false }`
 
 Titles: 0–19 Touch-Grass Certified · 20–39 Casual Scroller · 40–59 Chronically Online · 60–79 Brainrot Enjoyer · 80–100 Terminally Brainrotted.
+
+### `GET /game/age`
+**Meme Age** is a just-for-fun stat: how aligned your holdings are with the biggest 24h risers. It doesn't change any rewards.
+Each stock's trendiness is its 24h-change rank across the whole market (top riser 1, biggest faller 0, ties share the average).
+Your alignment is the value-weighted average trendiness of what you hold; **age = 16 + 84 × (1 − alignment)**, so 16 is perfectly on trend and 100 is the opposite. No holdings = no age (`null`).
+```json
+{ "age": { "years": 22, "alignment": 0.93,
+  "holdings": [ { "symbol": "RIZZ", "name": "...", "weight": 0.7, "trend": 0.97, "changePercent24h": 8.4 } ],
+  "topRisers": [ { "symbol": "GRSS", "name": "...", "changePercent24h": 24.7, "trend": 1 } ] } }
+```
+`GET /game/profile` also includes `"age": { "years", "alignment" }`.
 
 ### `POST /game/daily`
 Once per UTC day (`409` after that). The streak grows if you claimed yesterday, otherwise it restarts at 1.

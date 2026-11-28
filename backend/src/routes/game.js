@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth } from '../auth.js';
 import { drawQuestions, scoreAnswers, titleFor } from '../brainrotQuiz.js';
+import { memeAge } from '../memeAge.js';
 
 // Game layer: Brainrot Test, XP and levels, daily reward with streak, daily quests and a
 // friends leaderboard. Everything here is additive: it creates its own tables and derives XP
@@ -127,7 +128,14 @@ export function gameRoutes(db) {
         ? { best: q.best, last: q.last, attempts: q.attempts, takenToday: q.today > 0, ...titleFor(q.best) }
         : null,
       breakdown: { trades: x.trades, reactions: x.reactions, messages: x.messages, quizXp: x.quiz_xp, dailyXp: x.daily_xp, questXp: x.quest_xp },
+      age: ageSummary(userId),
     };
+  }
+
+  // Meme Age (see memeAge.js): a just-for-fun stat.
+  function ageSummary(userId) {
+    const a = memeAge(db, userId);
+    return { years: a.years, alignment: a.alignment };
   }
 
   // ---------- profile ----------
@@ -142,6 +150,13 @@ export function gameRoutes(db) {
       return res.json({ profile: profileOf(other.id, other.username) });
     }
     res.json({ profile: profileOf(me, req.user.username) });
+  });
+
+  // ---------- Meme Age ----------
+
+  // How trendy your holdings are: years, per-holding trendiness and the top risers to chase.
+  r.get('/game/age', (req, res) => {
+    res.json({ age: memeAge(db, req.user.id) });
   });
 
   // ---------- Brainrot Test ----------

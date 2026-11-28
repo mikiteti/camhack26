@@ -4,6 +4,7 @@ import { openDb } from '../src/db.js';
 import { seed } from '../src/seed.js';
 import { createApp } from '../src/app.js';
 import { levelFor, questIdsFor } from '../src/routes/game.js';
+import { ageForAlignment, memeAge } from '../src/memeAge.js';
 
 let server, base;
 before(async () => {
@@ -119,4 +120,50 @@ test('leaderboard shows you and friends; friend profiles only', async () => {
   assert.equal(board.find((p) => p.isMe).username, 'gamer_a');
   assert.equal((await a('GET', '/game/profile?user=gamer_b')).status, 200);
   assert.equal((await a('GET', '/game/profile?user=stranger')).status, 403);
+});
+
+test('Meme Age scale: 16 years when perfectly on trend, 100 at the opposite end', () => {
+  assert.equal(ageForAlignment(1), 16);
+  assert.equal(ageForAlignment(0.5), 58);
+  assert.equal(ageForAlignment(0), 100);
+});
+
+test('holding the biggest riser makes you 16, and age never changes the daily reward', async () => {
+  const api = await user('trendy');
+  // A big buy makes this stock the market's top riser; everything else is flat.
+  const { price } = (await api('GET', '/stocks/GRSS')).body.stock;
+  await api('POST', '/stocks/GRSS/buy', { shares: Math.ceil(200_000 / price) });
+  const { age } = (await api('GET', '/game/age')).body;
+  assert.equal(age.holdings[0].symbol, 'GRSS');
+  assert.equal(age.topRisers[0].symbol, 'GRSS');
+  assert.equal(age.years, 16);
+  assert.equal(age.multiplier, undefined); // just for fun: no multiplier
+
+  const r = await api('POST', '/game/daily');
+  assert.deepEqual(r.body.reward, { streak: 1, xp: 25, aura: 1000 });
+  assert.deepEqual((await api('GET', '/game/profile')).body.profile.age, { years: 16, alignment: 1 });
+});
+
+test('holding a flat meme makes you middle-aged; holding the biggest faller makes you 100', () => {
+  // Hand-built market: one stock rises 50%, one falls 50%, the rest stay flat.
+  const db = openDb(':memory:');
+  seed(db);
+  const ids = db.prepare('SELECT id FROM stocks ORDER BY id').all().map((r) => r.id);
+  const move = (id, factor) => {
+    db.prepare('UPDATE stocks SET aura_reserve = aura_reserve * ? WHERE id = ?').run(factor, id);
+    const { p } = db.prepare('SELECT aura_reserve / share_reserve AS p FROM stocks WHERE id = ?').get(id);
+    db.prepare('INSERT INTO price_history (stock_id, price) VALUES (?, ?)').run(id, p);
+  };
+  move(ids[0], 1.5);
+  move(ids[1], 0.5);
+  const uid = Number(db.prepare("INSERT INTO users (username, password_hash) VALUES ('flat', 'x')").run().lastInsertRowid);
+  const hold = (id) => db.prepare('INSERT INTO holdings (user_id, stock_id, shares, cost_basis) VALUES (?, ?, 10, 10)').run(uid, id);
+
+  hold(ids[2]); // a flat stock: middle of the pack
+  const flat = memeAge(db, uid);
+  assert.ok(flat.years > 16 && flat.years < 100, `flat holder should be between 16 and 100, got ${flat.years}`);
+
+  db.prepare('DELETE FROM holdings WHERE user_id = ?').run(uid);
+  hold(ids[1]); // the biggest faller
+  assert.equal(memeAge(db, uid).years, 100);
 });
