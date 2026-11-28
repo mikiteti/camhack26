@@ -374,7 +374,7 @@ export function MarketList({ stocks }) {
     <section>
       <SectionTitle aside={stocks && <span className="text-sm text-ink-400">{stocks.length} listed</span>}>All memes</SectionTitle>
       <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0 [scrollbar-width:none]">
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [scrollbar-width:none]">
         {TABS.map((t) => (
           <button
             key={t.id}
