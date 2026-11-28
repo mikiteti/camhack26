@@ -128,7 +128,7 @@ export function advanceMarket(db, options = {}) {
   // ---- stocks, from today's pools
   const ratings = new Map(SEED_STOCKS.map((s) => [s.symbol.toUpperCase(), s.aura]));
   const stocks = db
-    .prepare('SELECT id, symbol, starting_price, aura_reserve, share_reserve FROM stocks ORDER BY id')
+    .prepare("SELECT id, symbol, starting_price, aura_reserve, share_reserve FROM stocks WHERE status = 'active' ORDER BY id")
     .all()
     .map((row) => {
       const price = row.aura_reserve / row.share_reserve;

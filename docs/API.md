@@ -30,6 +30,11 @@ Errors always look like `{ "error": "human readable message" }`.
 | GET | `/stocks/:symbol/quote` | | Preview what a trade would cost or pay |
 | POST | `/stocks/:symbol/buy` | 🔒 | Buy shares |
 | POST | `/stocks/:symbol/sell` | 🔒 | Sell shares |
+| GET | `/stocks/listing-info` | | Listing cost, limits, and clash checks for a name/ticker |
+| POST | `/stocks` | 🔒 | List a new meme (costs Â10,000, which buys your first shares) |
+| GET | `/stocks/:symbol/icon` | | A player-listed meme's icon (WebP) |
+| GET | `/stocks/:symbol/reports` | | Report count, how many are needed, and your own report |
+| POST | `/stocks/:symbol/reports` | 🔒 | Report a meme (indecent, duplicate, mean, not a meme) |
 | GET | `/portfolio` | 🔒 | Your aura, holdings, profit and net worth |
 | GET | `/trades` | 🔒 | Your recent trades |
 | GET | `/leaderboard` | | Traders ranked by net worth, 24h/7d gain, return, trades, volume or best pick |
@@ -108,8 +113,14 @@ Symbols are case-insensitive (`wifi` = `WIFI`). There are 63 seeded stocks (Wifi
 ```
 `totalShares` is every share in existence (in the pool plus held by traders); `marketCap` is `price × totalShares`.
 
+Every stock also has `status` (`active` or `delisted`), `removed` (true once taken down after reports),
+`delisted` (closed to new buys: retired catalogue stocks and removed memes), and for player listings
+`iconUrl`, `creator` (username), `creatorLockedUntil`, `creatorLocked` and `listedAt`. Removed memes are
+left out of `GET /stocks`.
+
 ### `GET /stocks/:symbol`
-→ `{ "stock": { ...same shape as above } }`. `404` if the symbol doesn't exist.
+→ `{ "stock": { ...same shape as above } }`. `404` if the symbol doesn't exist. A removed meme also has
+`delisting: { reason, reports, holders, shares, auraRefunded, at }`.
 
 ### `GET /stocks/:symbol/history?range=24h`
 `range` is one of `1h`, `24h` (default), `7d`, `30d`, `all`. A point is recorded when the stock is listed and after every trade.
@@ -140,8 +151,76 @@ or `{ "shares": 10 }` (positive, up to 4 decimal places).
 ### `POST /stocks/:symbol/sell`
 Body: `{ "shares": 10 }` → same response shape. `400` if you don't own that many.
 
+Buying, selling or quoting a removed meme gives `410`. The creator of a meme can't sell any of it until
+`creatorLockedUntil` (`403` with `lockedUntil`).
+
 ### How prices move
 Each stock is an automated market maker (constant product, `aura × shares = k`). `price = auraInPool / sharesInPool`. Buying takes shares out of the pool, so the price goes up; selling puts them back, so it goes down. Bigger trades get a worse average price (slippage). A 0.1% fee stays in the pool.
+
+## Listing a meme
+
+Any player can list a new meme stock. Settings are in `backend/src/config.js` and can be changed with env vars.
+
+- **Cost:** Â10,000 (`LISTING_COST`). It is the creator's seed money: it buys their first shares in the new
+  pool through the normal AMM maths (0.1% fee), and is logged as a buy.
+- **Pool:** opens at Â10 a share (`LISTING_START_PRICE`) with 20,000 shares (`LISTING_POOL_SHARES`), so
+  Â200,000 of aura opposite them, like a catalogue stock. The creator's buy lifts the price about 10% and
+  gives them about 950 shares.
+- **Limits:** 2 listings per player per rolling 24 hours (`LISTINGS_PER_DAY`, `429` with `retryAt`). Bots can't list.
+- **Creator lock:** the creator can't sell any shares of their own meme for 24 hours (`CREATOR_LOCK_HOURS`).
+- **Duplicates (`409` with `field` and `duplicateOf`):**
+  - Tickers are unique among every stock ever listed, including retired and removed ones.
+  - Names are normalised (lower case, accents, spaces, punctuation and emoji removed) and refused when they
+    match an existing name, use the same words in another order, are within 80% edit similarity, mostly
+    contain another name, or equal an existing ticker.
+  - Icons get a 64-bit difference hash. One within 8 bits of any listed icon or of the catalogue's
+    own artwork (`backend/src/artworkHashes.json`, rebuilt with `npm run hash-artwork`) is refused.
+    That catches resized and recompressed copies.
+- **Images:** re-encoded on the server as a 256×256 WebP, centre-cropped, with all metadata dropped.
+- **Content check:** name, ticker, description and icon go to OpenAI's moderation endpoint
+  (`omni-moderation-latest`) together. Refused (`422` with `categories`) when OpenAI flags it or any category
+  scores 0.4 or more (`MODERATION_THRESHOLD`). It fails closed: with no `OPENAI_API_KEY`, or if OpenAI is
+  down, listing returns `503` and nothing is charged.
+
+### `GET /stocks/listing-info?name=&symbol=`
+→ `{ cost, startPrice, poolShares, perDay, usedToday, lockHours, moderationEnabled, problems: { name?, symbol? } }`.
+`problems` says why a name or ticker would be refused as a duplicate.
+
+### `POST /stocks` 🔒
+Body: `{ "name": "Sleepy Penguin", "symbol": "ZZPG", "description": "…", "icon": "data:image/png;base64,…" }`.
+Name 3–40 characters, ticker 2–5 letters or digits, description up to 200 characters, icon PNG, JPEG, WebP
+or GIF up to 3 MB and at least 32×32. → `201 { "stock": {…}, "shares": 951.47, "aura": 90000 }`.
+
+### `GET /stocks/:symbol/icon`
+The uploaded icon as `image/webp`, cached for a day. `404` for catalogue stocks (their art is in the frontend).
+
+## Reports and delisting
+
+Players can report any meme as `indecent`, `duplicate`, `mean` or `not_meme`. One report per player per
+meme; reporting again changes the reason. The creator and bots can't report.
+
+**The rule** (`backend/src/delist.js`):
+- A report **counts** when it's from a real player (not a bot, not the creator) who has made at least one
+  trade on the exchange, so brand-new throwaway accounts can't brigade.
+- The meme's **audience** is every real player other than the creator who holds it now or traded it in the
+  last 24 hours.
+- The meme is **removed** once counted reports ≥ max(5, ¼ × audience) (`DELIST_MIN_REPORTS`,
+  `DELIST_REPORT_SHARE`). Five people can take down a meme nobody trades, but a meme 100 players trade needs 25.
+
+**Refunds:** every holder, bots included, is paid in aura straight away. With A aura and S shares in the
+pool and H shares held in total, the AMM would pay A × H / (S + H) if every holder sold, in whatever order.
+Each holder gets their pro-rata share of that, `shares × A / (S + H)`, with no fee. Each payout is logged as a
+sell at that price, so balances, trade history, charts and the leaderboard stay consistent, and the pool
+keeps the same k. The removal is recorded in the `delistings` table.
+
+### `GET /stocks/:symbol/reports`
+→ `{ reasons: { indecent: "Indecent", … }, reports, needed, byReason: { indecent: 0, … }, mine }`.
+`reports` counts only reports that count towards removal; `byReason` counts every report.
+
+### `POST /stocks/:symbol/reports` 🔒
+Body: `{ "reason": "mean" }` → `201 { mine, reports, needed, byReason, delisted, delisting, aura }`.
+`delisting` is `{ holders, shares, auraRefunded, pricePerShare }` when this report removed the meme.
+`410` if it's already removed.
 
 ## Portfolio 🔒
 

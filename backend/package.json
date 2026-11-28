@@ -12,12 +12,14 @@
     "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
     "seed": "node --disable-warning=ExperimentalWarning src/seed.js",
     "simulate": "node --disable-warning=ExperimentalWarning src/simulate.js",
+    "hash-artwork": "node scripts/hash-artwork.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "sharp": "^0.35.5"
   }
 }

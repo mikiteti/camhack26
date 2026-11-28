@@ -109,6 +109,29 @@ CREATE TABLE IF NOT EXISTS messages (
   read_at      TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_messages_to ON messages(to_user_id, created_at);
+
+-- One report per player per stock. Enough reports from real players delist the stock (src/delist.js).
+CREATE TABLE IF NOT EXISTS stock_reports (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  stock_id   INTEGER NOT NULL REFERENCES stocks(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id)  ON DELETE CASCADE,
+  reason     TEXT    NOT NULL CHECK (reason IN ('indecent', 'duplicate', 'mean', 'not_meme')),
+  created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (stock_id, user_id)
+);
+
+-- Every removal, with what was paid back to holders.
+CREATE TABLE IF NOT EXISTS delistings (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  stock_id      INTEGER NOT NULL REFERENCES stocks(id) ON DELETE CASCADE,
+  reason        TEXT    NOT NULL,  -- most reported reason
+  reports       INTEGER NOT NULL,  -- counted reports when it was removed
+  needed        INTEGER NOT NULL,  -- reports the rule needed at that moment
+  holders       INTEGER NOT NULL,
+  shares        REAL    NOT NULL,  -- shares bought back from holders
+  aura_refunded REAL    NOT NULL,
+  created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+);
 `;
 
 export function openDb(dbPath = config.dbPath) {
@@ -133,6 +156,17 @@ function migrate(db) {
   const holdingCols = db.prepare('PRAGMA table_info(holdings)').all().map((c) => c.name);
   if (!holdingCols.includes('entry_basis')) db.exec('ALTER TABLE holdings ADD COLUMN entry_basis REAL');
   backfillEntryBasis(db);
+  const stockCols = db.prepare('PRAGMA table_info(stocks)').all().map((c) => c.name);
+  const addStockCol = (name, def) => {
+    if (!stockCols.includes(name)) db.exec(`ALTER TABLE stocks ADD COLUMN ${name} ${def}`);
+  };
+  addStockCol('status', "TEXT NOT NULL DEFAULT 'active'"); // 'active' or 'delisted'
+  addStockCol('creator_id', 'INTEGER REFERENCES users(id) ON DELETE SET NULL'); // null for the catalogue
+  addStockCol('creator_locked_until', 'TEXT'); // creator can't sell before this (ISO time)
+  addStockCol('icon', 'BLOB'); // player listings: 256x256 WebP, re-encoded on the server
+  addStockCol('icon_hash', 'TEXT'); // 64-bit difference hash of the icon, hex
+  addStockCol('delisted_at', 'TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_stocks_creator ON stocks(creator_id, created_at)');
 }
 
 // Makes sure every simulated trader is flagged as a bot, whichever machine or version made the

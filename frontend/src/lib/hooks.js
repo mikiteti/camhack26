@@ -65,6 +65,7 @@ export function useRoute() {
   if (parts[0] === 'user' && parts[1]) return { page: 'user', username: decodeURIComponent(parts[1]) }
   if (parts[0] === 'friends') return { page: 'friends' }
   if (parts[0] === 'profile') return { page: 'profile' }
+  if (parts[0] === 'list') return { page: 'list' }
   return { page: 'market' }
 }
 
@@ -76,6 +77,7 @@ export const href = {
   user: (username) => `#/user/${encodeURIComponent(username)}`,
   friends: '#/friends',
   profile: '#/profile',
+  list: '#/list',
 }
 
 // Remembers the previous value of a number to flash green/red when it changes.
