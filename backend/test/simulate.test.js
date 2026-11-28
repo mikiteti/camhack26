@@ -4,6 +4,8 @@ import { openDb, backfillEntryBasis, markBots } from '../src/db.js';
 import bcrypt from 'bcryptjs';
 import { seed } from '../src/seed.js';
 import { simulate, verifyMarket, resetMarket } from '../src/simulate.js';
+import { advanceMarket } from '../src/advance.js';
+import { quoteBuy } from '../src/amm.js';
 
 test('simulation lands prices near their aura rating and everything agrees', () => {
   const db = openDb(':memory:');
@@ -49,4 +51,35 @@ test('simulated accounts that lost their bot flag get it back, real accounts sta
   assert.equal(markBots(db), 30);
   const people = db.prepare('SELECT username FROM users WHERE is_bot = 0 ORDER BY username').all().map((u) => u.username);
   assert.deepEqual(people, ['realone', 'realtwo']);
+});
+
+test('advancing the market shifts time back and lets the bots trade forward, keeping everything consistent', () => {
+  const db = openDb(':memory:');
+  seed(db);
+  simulate(db, { bots: 60, days: 4, trades: 3_000, seed: 7 });
+  // a real player holding some shares
+  const stock = db.prepare('SELECT * FROM stocks ORDER BY id LIMIT 1').get();
+  const q = quoteBuy(stock, 10, 0);
+  const uid = Number(db.prepare("INSERT INTO users (username, password_hash, aura) VALUES ('realone', 'x', 90000)").run().lastInsertRowid);
+  db.prepare(`INSERT INTO trades (user_id, stock_id, side, shares, aura_amount, price_per_share, price_after, created_at)
+    VALUES (?, ?, 'buy', 10, ?, ?, ?, datetime('now', '-1 minute'))`).run(uid, stock.id, q.aura, q.pricePerShare, q.priceAfter);
+  db.prepare('INSERT INTO price_history (stock_id, price, recorded_at) VALUES (?, ?, strftime(\'%Y-%m-%d %H:%M:%f\', \'now\', \'-1 minute\'))').run(stock.id, q.priceAfter);
+  db.prepare('UPDATE stocks SET aura_reserve = ?, share_reserve = ? WHERE id = ?').run(q.newAuraReserve, q.newShareReserve, stock.id);
+  db.prepare('INSERT INTO holdings (user_id, stock_id, shares, cost_basis, entry_basis) VALUES (?, ?, 10, ?, ?)').run(uid, stock.id, q.aura, q.aura);
+
+  const before = db.prepare('SELECT COUNT(*) AS n, MAX(created_at) AS last FROM trades').get();
+  const mine = db.prepare('SELECT created_at FROM trades WHERE user_id = ?').get(uid).created_at;
+  const summary = advanceMarket(db, { days: 2, trades: 1_500, seed: 9 });
+
+  assert.ok(summary.trades > 500, `only ${summary.trades} trades`);
+  const after = db.prepare('SELECT COUNT(*) AS n, MAX(created_at) AS last FROM trades').get();
+  assert.equal(after.n, before.n + summary.trades);
+  // my trade moved exactly two days back, and my position is untouched
+  const shifted = db.prepare("SELECT datetime(?, '-2 days') AS t").get(mine).t;
+  assert.equal(db.prepare('SELECT created_at FROM trades WHERE user_id = ?').get(uid).created_at, shifted);
+  assert.equal(db.prepare('SELECT shares FROM holdings WHERE user_id = ?').get(uid).shares, 10);
+  assert.equal(db.prepare('SELECT aura FROM users WHERE id = ?').get(uid).aura, 90000);
+  // the market's history now runs up to (about) now again
+  assert.ok(Date.parse(after.last + 'Z') > Date.now() - 3_600_000);
+  assert.deepEqual(verifyMarket(db), []);
 });

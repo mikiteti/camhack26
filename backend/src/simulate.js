@@ -18,6 +18,7 @@ import { config } from './config.js';
 import { openDb, transaction } from './db.js';
 import { seed, SEED_STOCKS } from './seed.js';
 import { quoteBuy, quoteSell } from './amm.js';
+import { advanceMarket } from './advance.js';
 
 export const DEFAULTS = {
   bots: 2000, // simulated traders
@@ -535,6 +536,15 @@ export function verifyMarket(db) {
   return problems;
 }
 
+// Real players' net worth at spot prices, for the --advance report.
+function netWorths(db) {
+  const rows = db.prepare(`
+    SELECT u.username, u.aura + COALESCE(SUM(h.shares * s.aura_reserve / s.share_reserve), 0) AS w
+    FROM users u LEFT JOIN holdings h ON h.user_id = u.id LEFT JOIN stocks s ON s.id = h.stock_id
+    WHERE u.is_bot = 0 GROUP BY u.id ORDER BY u.username`).all();
+  return new Map(rows.map((r) => [r.username, r.w]));
+}
+
 // ---------------------------------------------------------------- command line
 
 const HELP = `Generate backdated market history (bots trading through the real AMM).
@@ -548,6 +558,9 @@ const HELP = `Generate backdated market history (bots trading through the real A
   --reset         wipe trades, holdings, price history and bots first; real users keep
                   their accounts but go back to the starting aura
   --verify        only check that the existing data is consistent
+  --advance N     fast-forward an existing market: move every timestamp N days into the
+                  past, then let the bots trade from N days ago until now (real players'
+                  holdings ride along). --trades and --seed apply; back up the database first
 
 Uses DB_PATH like the server (default ./data/exchange.db).`;
 
@@ -558,6 +571,7 @@ function parseArgs(argv) {
     if (a === '--help' || a === '-h') out.help = true;
     else if (a === '--reset') out.reset = true;
     else if (a === '--verify') out.verifyOnly = true;
+    else if (a === '--advance') out.advance = Number(String(argv[++i]).replace(/d$/, ''));
     else if (['--bots', '--days', '--trades', '--seed'].includes(a)) out[a.slice(2)] = Number(argv[++i]);
     else throw new Error(`Unknown option ${a}`);
   }
@@ -575,6 +589,23 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (args.verifyOnly) {
     const problems = verifyMarket(db);
     console.log(problems.length ? problems.slice(0, 50).join('\n') : 'All consistent');
+    process.exit(problems.length ? 1 : 0);
+  }
+  if (args.advance) {
+    if (!(args.advance > 0 && args.advance <= 60)) throw new Error('--advance takes a number of days from 1 to 60');
+    const t0 = Date.now();
+    const before = netWorths(db);
+    const summary = transaction(db, () => advanceMarket(db, { days: args.advance, trades: args.trades, seed: args.seed }));
+    const problems = verifyMarket(db);
+    const pct = (x) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
+    console.log(`Advanced the market ${args.advance} days: ${summary.trades} bot trades (seed ${summary.seed})`);
+    console.log(`  ${summary.from} → ${summary.to}  (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
+    console.log(`  price moves: min ${pct(summary.priceMoves.min)}, median ${pct(summary.priceMoves.median)}, max ${pct(summary.priceMoves.max)}`);
+    for (const [name, w] of netWorths(db)) {
+      const was = before.get(name);
+      console.log(`  ${name}: net worth ${Math.round(was).toLocaleString('en-GB')} → ${Math.round(w).toLocaleString('en-GB')} (${pct(w / was - 1)})`);
+    }
+    console.log(problems.length ? `  CONSISTENCY PROBLEMS:\n${problems.slice(0, 20).join('\n')}` : '  consistency check passed');
     process.exit(problems.length ? 1 : 0);
   }
   const { n } = db.prepare('SELECT COUNT(*) AS n FROM trades').get();
