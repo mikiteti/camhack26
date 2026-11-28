@@ -15,11 +15,11 @@ export function ageTitle(years) {
 }
 
 export function ageQuip(years) {
-  if (years == null) return 'No holdings, no age. Buy something trending to be born.'
-  if (years <= 19) return "Peak trend. You probably say “it's giving” unironically."
-  if (years <= 25) return 'Still on trend. Mostly.'
-  if (years <= 35) return 'Catching trends about a week late.'
-  if (years <= 50) return "You just discovered last month's meme."
-  if (years <= 64) return 'Forwarding memes with “LOL” in the caption.'
-  return 'Prints memes out to show the family.'
+  if (years == null) return 'No trades, no age. Make your first trade to be born.'
+  if (years <= 19) return "Buying the dip before it's a dip. You probably say “it's giving” unironically."
+  if (years <= 25) return 'Mostly green. Still young enough to brag about it.'
+  if (years <= 35) return 'Up a bit. Catching trends about a week late.'
+  if (years <= 50) return 'A little green. Not bad for a group-chat dad.'
+  if (years <= 64) return 'Roughly break-even. Forwards memes with “LOL” in the caption.'
+  return 'Bought high, sold low. Prints memes out to show the family.'
 }

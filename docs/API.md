@@ -262,15 +262,17 @@ Leave out `user` for your own; friends only otherwise (`403`).
 Titles: 0–19 Touch-Grass Certified · 20–39 Casual Scroller · 40–59 Chronically Online · 60–79 Brainrot Enjoyer · 80–100 Terminally Brainrotted.
 
 ### `GET /game/age`
-**Meme Age** is a just-for-fun stat: how aligned your holdings are with the biggest 24h risers. It doesn't change any rewards.
-Each stock's trendiness is its 24h-change rank across the whole market (top riser 1, biggest faller 0, ties share the average).
-Your alignment is the value-weighted average trendiness of what you hold; **age = 16 + 84 × (1 − alignment)**, so 16 is perfectly on trend and 100 is the opposite. No holdings = no age (`null`).
+**Meme Age** is a just-for-fun stat: how good a trader you are. Good traders are young, bad ones are boomers. It doesn't change any rewards.
+Your trading return = (aura from sells + what your holdings would sell for now − aura spent on buys) ÷ aura spent on buys.
+Holdings count at their liquidation value (fee and slippage included), and daily rewards don't count.
+**age = 58 − 4.2 × return%**, clamped to 16–100: +10% or better is 16, break-even is 58, −10% or worse is 100. No trades = no age (`null`).
 ```json
-{ "age": { "years": 22, "alignment": 0.93,
-  "holdings": [ { "symbol": "RIZZ", "name": "...", "weight": 0.7, "trend": 0.97, "changePercent24h": 8.4 } ],
+{ "age": { "years": 37, "returnPct": 5, "pnl": 2500,
+  "holdings": [ { "symbol": "RIZZ", "name": "...", "weight": 0.7, "gainPct": 8.4 } ],
   "topRisers": [ { "symbol": "GRSS", "name": "...", "changePercent24h": 24.7, "trend": 1 } ] } }
 ```
-`GET /game/profile` also includes `"age": { "years", "alignment" }`.
+`gainPct` is each holding's gain if sold now vs what you paid. `topRisers` are today's biggest 24h movers.
+`GET /game/profile` also includes `"age": { "years", "returnPct" }`.
 
 ### `POST /game/daily`
 Once per UTC day (`409` after that). The streak grows if you claimed yesterday, otherwise it restarts at 1.

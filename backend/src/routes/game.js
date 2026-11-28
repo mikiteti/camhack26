@@ -135,7 +135,7 @@ export function gameRoutes(db) {
   // Meme Age (see memeAge.js): a just-for-fun stat.
   function ageSummary(userId) {
     const a = memeAge(db, userId);
-    return { years: a.years, alignment: a.alignment };
+    return { years: a.years, returnPct: a.returnPct };
   }
 
   // ---------- profile ----------
@@ -154,7 +154,7 @@ export function gameRoutes(db) {
 
   // ---------- Meme Age ----------
 
-  // How trendy your holdings are: years, per-holding trendiness and the top risers to chase.
+  // How good a trader you are, as an age: years, trading return, per-holding gains and today's top risers.
   r.get('/game/age', (req, res) => {
     res.json({ age: memeAge(db, req.user.id) });
   });
