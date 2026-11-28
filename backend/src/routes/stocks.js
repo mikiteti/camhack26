@@ -14,6 +14,13 @@ const RANGES = {
 export function stockRoutes(db) {
   const r = Router();
   const getStock = db.prepare('SELECT * FROM stocks WHERE symbol = ?');
+  const lastPriceADayAgo = db.prepare(`
+    SELECT price FROM price_history
+    WHERE stock_id = ? AND recorded_at <= datetime('now', '-1 days')
+    ORDER BY recorded_at DESC LIMIT 1`);
+  const firstPrice = db.prepare('SELECT price FROM price_history WHERE stock_id = ? ORDER BY recorded_at ASC LIMIT 1');
+  // Reference price for "24h change": the last price over a day ago, or the listing price for newer stocks.
+  const price24hAgo = (stockId) => (lastPriceADayAgo.get(stockId) ?? firstPrice.get(stockId))?.price;
 
   const findStock = (req, res) => {
     const stock = getStock.get(String(req.params.symbol));
@@ -24,24 +31,12 @@ export function stockRoutes(db) {
   // List every stock with its current price and 24h change.
   r.get('/', (_req, res) => {
     const stocks = db.prepare('SELECT * FROM stocks ORDER BY symbol').all();
-    const price24hAgo = db.prepare(`
-      SELECT price FROM price_history
-      WHERE stock_id = ? AND recorded_at <= datetime('now', '-1 days')
-      ORDER BY recorded_at DESC LIMIT 1`);
-    const firstPrice = db.prepare(
-      'SELECT price FROM price_history WHERE stock_id = ? ORDER BY recorded_at ASC LIMIT 1',
-    );
-    res.json({
-      stocks: stocks.map((s) => {
-        const ref = price24hAgo.get(s.id) ?? firstPrice.get(s.id);
-        return publicStock(s, ref?.price);
-      }),
-    });
+    res.json({ stocks: stocks.map((s) => publicStock(s, price24hAgo(s.id))) });
   });
 
   r.get('/:symbol', (req, res) => {
     const stock = findStock(req, res);
-    if (stock) res.json({ stock: publicStock(stock) });
+    if (stock) res.json({ stock: publicStock(stock, price24hAgo(stock.id)) });
   });
 
   // Price history for graphs. ?range=1h|24h|7d|30d|all (default 24h)

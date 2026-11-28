@@ -24,11 +24,35 @@ The database file lives in `backend/data/` locally and in dev compose, or in the
 Each stock is a constant-product pool: `aura_reserve × share_reserve = k`, and `price = aura_reserve / share_reserve`.
 A stock is listed with 1,000,000 shares in its pool and `starting_price × 1,000,000` aura. Each seeded stock's starting price is its aura rating from 1 to 100 (see `src/seed.js`). Buying takes shares out and puts aura in, so the price rises; selling does the reverse. Bigger trades get worse average prices. A 1% fee stays in the pool. Every trade writes a row to `price_history`, ready for graphs.
 
+## Backdated market history (simulation)
+
+`src/simulate.js` fills an empty market with a believable past. It creates 2,000 bot traders who join over the last 30 days (a few on launch day, then an S-shaped growth curve), each with the normal 1,000,000 starting aura, and has them make about 150,000 trades through the real AMM maths with backdated timestamps.
+
+- Every stock is relisted at 10-20% of its aura rating and climbs towards the rating along its own growth curve, with random-walk volatility, hype spikes, panic sells, two market-wide dips and a rally, busier UK evenings and weekends, whales, paper hands and people who drift off and leave their bags.
+- Prices end close to the aura rating (typically within 15%).
+- Pool sizes are chosen so the bots can afford the climb, which leaves each pool with roughly 2M to 25M aura. A real player's 1,000,000 aura buy moves a typical stock about 14%.
+- Trades, holdings, price history, pools and balances all agree, because they come from the same trades. The script checks this at the end.
+- Bots are normal `users` rows with `is_bot = 1` and a random password nobody knows.
+
+```bash
+# from backend/, against ./data/exchange.db (or DB_PATH)
+npm run simulate                    # needs a market with no trades yet
+npm run simulate -- --reset         # wipes trades, holdings, price history, reactions and bots first;
+                                    # real accounts stay but go back to 1,000,000 aura
+npm run simulate -- --verify        # just check the existing data is consistent
+npm run simulate -- --bots 500 --days 14 --trades 40000 --seed 7
+
+# inside the dev Docker setup (from the repo root)
+docker compose -f docker-compose.dev.yml exec backend npm run simulate -- --reset
+```
+
+It runs in one transaction (about 25 seconds with the defaults), so a running server is not disturbed and a failed run changes nothing. The same seed gives the same history, shifted to end at the current time.
+
 ## Tables
 
 | table | what it holds |
 |---|---|
-| `users` | id, unique username, bcrypt password hash, aura balance |
+| `users` | id, unique username, bcrypt password hash, aura balance, `is_bot` flag for simulated traders |
 | `sessions` | login tokens (sent as the `aura_session` httpOnly cookie) |
 | `stocks` | symbol, name, description, starting price, AMM reserves |
 | `holdings` | which stocks each user owns, share count, cost basis |
