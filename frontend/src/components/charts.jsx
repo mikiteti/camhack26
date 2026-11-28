@@ -89,7 +89,7 @@ const MINUTE = 60_000
 // Plays a chart's whole history. The line always fills the chart's width, and the replayed time runs
 // from listing to now at a steady pace (easing in at the start and out at the end), so the history
 // already drawn is squashed to the left as it goes. Everything moves continuously: the tip is
-// interpolated between data points and the price axis only ever widens. The line keeps one colour
+// interpolated between data points, and the price axis is fixed to the all-time range. The line keeps one colour
 // throughout: the colour the whole history ends up with (green if it ends up, red if down).
 // `loadAll` returns all points; `onDone` runs at the end (e.g. switch the range to ALL).
 // Returns { playing, points, end, domain, color, start, stop }; `points` is what to draw right now.
@@ -135,8 +135,9 @@ export function useTimelapse(loadAll, onDone, durationMs = 7000) {
       return ps[i] + (ps[i + 1] - ps[i]) * Math.max(0, (t - ts[i]) / (ts[i + 1] - ts[i]))
     }
     let shown = 1 // points with ts <= the tip
-    let lo = ps[0]
-    let hi = ps[0]
+    // the price axis is fixed for the whole animation: the all-time low and high, like the ALL view
+    const lo = Math.min(...ps)
+    const hi = Math.max(...ps)
     const color = trendColor(all)
     const begin = performance.now()
     const tick = (now) => {
@@ -148,14 +149,7 @@ export function useTimelapse(loadAll, onDone, durationMs = 7000) {
       const visible = all.slice(0, shown)
       const tip = priceAt(end)
       if (shown < ts.length) visible.push({ price: tip, time: new Date(end).toISOString() })
-      for (let i = 0; i < visible.length; i++) {
-        lo = Math.min(lo, visible[i].price)
-        hi = Math.max(hi, visible[i].price)
-      }
-      // a flat line still gets some height, and that minimum changes smoothly too
-      const mid = (lo + hi) / 2
-      const minSpan = Math.abs(mid) * 0.04 || 1
-      const domain = { t0, t1: Math.max(end, t0 + MINUTE), lo: Math.min(lo, mid - minSpan / 2), hi: Math.max(hi, mid + minSpan / 2) }
+      const domain = { t0, t1: Math.max(end, t0 + MINUTE), lo, hi }
       setFrame({ points: visible, end, domain, color })
       if (f < 1) raf.current = requestAnimationFrame(tick)
       else {
