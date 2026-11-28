@@ -7,7 +7,7 @@ import { quoteBuy, quoteSell, sharesForAura, sharesForPayout, spotPrice, round, 
 import { moderate as defaultModerate } from '../moderation.js';
 import { decodeDataUrl, processIcon } from '../images.js';
 import { checkCanList, checkIconUnique, checkUnique, createListing, ListingError, parseListing } from '../listing.js';
-import { fileReport, REPORT_REASONS, reportStatus } from '../delist.js';
+import { fileReport, REPORT_REASONS } from '../delist.js';
 
 const DELISTED = 'This meme was removed after reports. Holders were paid out in aura.';
 
@@ -27,7 +27,7 @@ export function stockRoutes(db, { moderate = defaultModerate } = {}) {
     (SELECT username FROM users WHERE id = stocks.creator_id) AS creator_name,
     (SELECT COALESCE(SUM(h.shares), 0) FROM holdings h WHERE h.stock_id = stocks.id) AS held`;
   const getStock = db.prepare(`SELECT ${COLS} FROM stocks WHERE symbol = ?`);
-  const lastDelisting = db.prepare('SELECT reason, reports, holders, shares, aura_refunded, created_at FROM delistings WHERE stock_id = ? ORDER BY id DESC LIMIT 1');
+  const lastDelisting = db.prepare('SELECT reason, holders, shares, aura_refunded, created_at FROM delistings WHERE stock_id = ? ORDER BY id DESC LIMIT 1');
   const lastPriceADayAgo = db.prepare(`
     SELECT price FROM price_history
     WHERE stock_id = ? AND recorded_at <= datetime('now', '-1 days')
@@ -129,7 +129,6 @@ export function stockRoutes(db, { moderate = defaultModerate } = {}) {
       if (d) {
         body.delisting = {
           reason: d.reason,
-          reports: d.reports,
           holders: d.holders,
           shares: round(d.shares),
           auraRefunded: round(d.aura_refunded, 2),
@@ -153,14 +152,14 @@ export function stockRoutes(db, { moderate = defaultModerate } = {}) {
 
   // ---- Reports. See docs/API.md "Reports and delisting".
 
+  // Report counts and the removal bar are kept private, so nobody can see how close a meme is.
   r.get('/:symbol/reports', (req, res) => {
     const stock = findStock(req, res);
     if (!stock) return;
     const mine = req.user
       ? db.prepare('SELECT reason FROM stock_reports WHERE stock_id = ? AND user_id = ?').get(stock.id, req.user.id)?.reason ?? null
       : null;
-    const { reports, needed, byReason } = reportStatus(db, stock);
-    res.json({ reasons: REPORT_REASONS, reports, needed, byReason, mine });
+    res.json({ reasons: REPORT_REASONS, mine });
   });
 
   r.post('/:symbol/reports', requireAuth, (req, res) => {
@@ -178,9 +177,6 @@ export function stockRoutes(db, { moderate = defaultModerate } = {}) {
     const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(req.user.id);
     res.status(201).json({
       mine: reason,
-      reports: result.reports,
-      needed: result.needed,
-      byReason: result.byReason,
       delisted: result.delisted,
       delisting: result.delisting ?? null,
       aura: round(aura, 2),

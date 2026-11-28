@@ -38,5 +38,6 @@ export const config = {
 
   // ---- Reports and auto-delisting. See docs/API.md "Reports and delisting".
   delistMinReports: Number(process.env.DELIST_MIN_REPORTS) || 5,
-  delistReportShare: Number(process.env.DELIST_REPORT_SHARE ?? 0.25),
+  // Reports needed = max(DELIST_MIN_REPORTS, DELIST_REPORT_FACTOR x daily real players / listed memes).
+  delistReportFactor: Number(process.env.DELIST_REPORT_FACTOR) || 3,
 };

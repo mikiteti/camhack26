@@ -9,6 +9,8 @@ import { config } from '../src/config.js';
 import { verifyMarket } from '../src/simulate.js';
 import { isSameName, normalizeName } from '../src/listing.js';
 import { judge, moderate as realModerate } from '../src/moderation.js';
+import { reportsNeeded, reportStatus } from '../src/delist.js';
+import { retiredSymbols } from '../src/retiredStocks.js';
 import { hammingDistance, processIcon } from '../src/images.js';
 
 // ---------------------------------------------------------------- helpers
@@ -320,9 +322,11 @@ test('icon hashes survive resizing and recompression but tell pictures apart', a
 // ---------------------------------------------------------------- reports and delisting
 
 test('reports: one per player, not by the creator or bots, and only traders count', async () => {
+  const zzpg = () => db.prepare("SELECT * FROM stocks WHERE symbol = 'ZZPG'").get();
   const r0 = await client()('GET', '/stocks/ZZPG/reports');
-  assert.equal(r0.body.reports, 0);
-  assert.equal(r0.body.needed, config.delistMinReports);
+  assert.equal(reportStatus(db, zzpg()).reports, 0);
+  // Counts and the removal bar are never sent to players.
+  assert.deepEqual(Object.keys(r0.body).sort(), ['mine', 'reasons']);
   assert.deepEqual(Object.keys(r0.body.reasons), ['indecent', 'duplicate', 'mean', 'not_meme']);
 
   assert.equal((await creator('POST', '/stocks/ZZPG/reports', { reason: 'mean' })).status, 400);
@@ -332,16 +336,18 @@ test('reports: one per player, not by the creator or bots, and only traders coun
   // A player who has never traded can report, but it doesn't count towards removal.
   const r1 = await p('POST', '/stocks/ZZPG/reports', { reason: 'mean' });
   assert.equal(r1.status, 201);
-  assert.equal(r1.body.reports, 0);
-  assert.equal(r1.body.byReason.mean, 1);
+  for (const hidden of ['reports', 'needed', 'byReason']) assert.equal(r1.body[hidden], undefined);
+  assert.equal(reportStatus(db, zzpg()).reports, 0);
+  assert.equal(reportStatus(db, zzpg()).byReason.mean, 1);
   assert.equal((await p('GET', '/stocks/ZZPG/reports')).body.mine, 'mean');
 
   // After a trade it counts. Reporting again changes the reason instead of adding a report.
   await p('POST', '/stocks/CAPY/buy', { aura: 100 });
-  const r2 = await p('POST', '/stocks/ZZPG/reports', { reason: 'not_meme' });
-  assert.equal(r2.body.reports, 1);
-  assert.equal(r2.body.byReason.mean, 0);
-  assert.equal(r2.body.byReason.not_meme, 1);
+  await p('POST', '/stocks/ZZPG/reports', { reason: 'not_meme' });
+  const st = reportStatus(db, zzpg());
+  assert.equal(st.reports, 1);
+  assert.equal(st.byReason.mean, 0);
+  assert.equal(st.byReason.not_meme, 1);
 
   const bot = await player();
   db.prepare('UPDATE users SET is_bot = 1 WHERE id = ?').run(bot.id);
@@ -365,7 +371,8 @@ test('enough reports remove the meme and pay every holder their share of the poo
   const perShare = stock.aura_reserve / (stock.share_reserve + H);
   const before = new Map(holdings.map((h) => [h.user_id, auraOf(h.user_id)]));
 
-  // Two real holders: the audience is small, so the minimum applies. One report already counts.
+  // Few players per meme, so the minimum applies. One report already counts.
+  assert.equal(reportsNeeded(db), config.delistMinReports);
   let last;
   for (let i = 1; i < config.delistMinReports; i++) {
     const reporter = await player();
@@ -410,15 +417,33 @@ test('enough reports remove the meme and pay every holder their share of the poo
   assert.ok(!pf.body.holdings.some((h) => h.symbol === 'ZZPG'));
 });
 
-test('a popular meme needs reports from a quarter of its audience', async () => {
-  const p = await player('popularowner');
-  const made = await p('POST', '/stocks', { name: 'Very Popular Thing', symbol: 'POPU', icon: await picture(30) });
-  assert.equal(made.status, 201);
-  // 30 real players hold it: the bar is max(5, ceil(0.25 x 30)) = 8.
-  for (let i = 0; i < 30; i++) {
-    const fan = await player();
-    await fan('POST', '/stocks/POPU/buy', { aura: 20 });
+test('the bar scales with daily players per listed meme, with a floor', async () => {
+  const realTraders = () =>
+    db.prepare(`SELECT COUNT(DISTINCT t.user_id) AS n FROM trades t JOIN users u ON u.id = t.user_id
+      WHERE u.is_bot = 0 AND t.created_at > datetime('now', '-1 days')`).get().n;
+  const memes = () =>
+    db.prepare(`SELECT COUNT(*) AS n FROM stocks WHERE status = 'active' AND symbol NOT IN (${retiredSymbols.map(() => '?').join(',')})`)
+      .get(...retiredSymbols).n;
+  const factor = config.delistReportFactor;
+  try {
+    // Pretend the exchange is busy relative to its catalogue.
+    config.delistReportFactor = 1000;
+    const expected = Math.ceil((1000 * realTraders()) / memes());
+    assert.ok(expected > config.delistMinReports);
+    assert.equal(reportsNeeded(db), expected);
+    // Another daily player raises it; bots don't.
+    const p = await player();
+    await p('POST', '/stocks/CAPY/buy', { aura: 20 });
+    assert.equal(reportsNeeded(db), Math.ceil((1000 * realTraders()) / memes()));
+    assert.ok(reportsNeeded(db) > expected);
+    const bot = await player();
+    db.prepare('UPDATE users SET is_bot = 1 WHERE id = ?').run(bot.id);
+    const before = reportsNeeded(db);
+    await bot('POST', '/stocks/CAPY/buy', { aura: 20 });
+    assert.equal(reportsNeeded(db), before);
+  } finally {
+    config.delistReportFactor = factor;
   }
-  const status = await p('GET', '/stocks/POPU/reports');
-  assert.equal(status.body.needed, 8);
+  // With the real factor, a quiet exchange still needs the minimum.
+  assert.equal(reportsNeeded(db), config.delistMinReports);
 });
