@@ -1,7 +1,6 @@
 // Friends, reactions and quick messages (backend: /api/friends, /friends/feed, /trades/:id/reactions,
 // /messages, /social/inbox). Lives in the portfolio page's side column.
 import {
-  IconArrowBackUp,
   IconChevronDown,
   IconCrown,
   IconCheck,
@@ -17,9 +16,10 @@ import { useEffect, useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtShares, timeAgo } from '../lib/format.js'
 import { href, usePoll } from '../lib/hooks.js'
-import { MAX_MESSAGE, QUICK_MESSAGES, REACTIONS, reactionById } from '../lib/social.js'
+import { MAX_MESSAGE, REACTIONS } from '../lib/social.js'
 import { boardTitles, rankFor, roastsAndToasts } from '../lib/fun.js'
 import { AchievementGrid } from './Achievements.jsx'
+import { ChatInbox } from './Chat.jsx'
 import { useStore } from '../lib/store.jsx'
 import { Card, Change, ErrorNote, MemeAvatar, MemeTag, RankBadge, Skeleton } from './ui.jsx'
 import { fmtCompact } from '../lib/format.js'
@@ -89,18 +89,6 @@ function QuickMessage({ to, tradeId, trade, onDone }) {
   return (
     <div className="mt-3 animate-pop-in space-y-2 rounded-xl bg-ink-950/50 p-3 ring-1 ring-ink-700">
       {trade && <RoastToast trade={trade} busy={busy} onPick={send} />}
-      <div className="flex flex-wrap gap-1.5">
-        {QUICK_MESSAGES.map((m) => (
-          <button
-            key={m}
-            disabled={busy}
-            onClick={() => send(m)}
-            className="cursor-pointer rounded-full bg-ink-800 px-2.5 py-1 text-xs text-ink-100 ring-1 ring-ink-600 transition hover:bg-accent hover:text-ink-950 hover:ring-accent disabled:opacity-50"
-          >
-            {m}
-          </button>
-        ))}
-      </div>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -271,82 +259,9 @@ function FeedTab({ feed, hasFriends, goToFriends, ranks }) {
   )
 }
 
-// ---------- inbox: reactions + messages you received ----------
-
-function InboxItem({ item }) {
-  const [replying, setReplying] = useState(false)
-  const r = item.type === 'reaction' ? reactionById[item.reaction] : null
-  return (
-    <li className={`rounded-2xl p-3 transition hover:bg-ink-800/40 ${item.read ? '' : 'bg-accent-soft/40'}`}>
-      <div className="flex gap-3">
-        <div className="relative">
-          <UserAvatar username={item.from.username} />
-          {r && (
-            <span className="absolute -bottom-1 -right-1 grid size-5 place-items-center rounded-full bg-accent text-ink-950 ring-2 ring-ink-900">
-              <r.Icon size={12} />
-            </span>
-          )}
-        </div>
-        <div className="min-w-0 flex-1 text-sm">
-          {item.type === 'reaction' ? (
-            <p className="text-ink-300">
-              <span className="font-medium text-ink-100">@{item.from.username}</span> reacted{' '}
-              <span className="font-medium text-accent">{r?.label ?? item.reaction}</span> to your{' '}
-              {item.trade.side} of <span className="num">{fmtShares(item.trade.shares)}</span>{' '}
-              <a href={href.stock(item.trade.symbol)} className="font-medium text-ink-100 hover:underline">
-                {item.trade.symbol}
-              </a>
-            </p>
-          ) : (
-            <>
-              <p className="text-ink-300">
-                <span className="font-medium text-ink-100">@{item.from.username}</span>
-                {item.trade && (
-                  <>
-                    {' '}
-                    on your {item.trade.side} of {item.trade.symbol}
-                  </>
-                )}
-              </p>
-              <p className="mt-1 inline-block rounded-2xl rounded-tl-sm bg-ink-800 px-3 py-1.5 text-ink-100 ring-1 ring-ink-700">
-                {item.body}
-              </p>
-            </>
-          )}
-          <div className="mt-1 flex items-center gap-3 text-xs text-ink-400">
-            <span>{timeAgo(item.createdAt)}</span>
-            <button onClick={() => setReplying((v) => !v)} className="inline-flex cursor-pointer items-center gap-1 hover:text-ink-100">
-              <IconArrowBackUp size={13} /> Reply
-            </button>
-          </div>
-          {replying && <QuickMessage to={item.from.username} onDone={() => setReplying(false)} />}
-        </div>
-      </div>
-    </li>
-  )
-}
-
-function InboxTab({ inbox }) {
-  if (!inbox) return <ListSkeleton />
-  if (!inbox.items.length) {
-    return (
-      <EmptyState icon={IconMessageCircle} title="Your inbox is empty">
-        Messages and reactions to your trades appear here.
-      </EmptyState>
-    )
-  }
-  return (
-    <ul className="space-y-1">
-      {inbox.items.map((item) => (
-        <InboxItem key={item.id} item={item} />
-      ))}
-    </ul>
-  )
-}
-
 // ---------- friends: add, requests, list ----------
 
-function FriendsTab({ data, refresh }) {
+function FriendsTab({ data, refresh, onMessage }) {
   const [username, setUsername] = useState('')
   const [note, setNote] = useState(null) // { ok, text }
   const [busy, setBusy] = useState(false)
@@ -430,7 +345,7 @@ function FriendsTab({ data, refresh }) {
             {data.friends.map((f) => (
               <div key={f.id}>
                 <PersonRow username={f.username} sub={`friends since ${new Date(f.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`}>
-                  <IconButton label={`Message ${f.username}`} onClick={() => setMessaging(messaging === f.username ? null : f.username)}>
+                  <IconButton label={`Message ${f.username}`} onClick={() => (onMessage ? onMessage(f.username) : setMessaging(messaging === f.username ? null : f.username))}>
                     <IconMessageCircle size={16} />
                   </IconButton>
                   {confirmRemove === f.id ? (
@@ -633,20 +548,16 @@ function SectionCard({ title, icon: Icon, badge, aside, id, children }) {
 }
 
 export function SocialPage() {
-  const { user, openAuth, unread, setUnread, board, refreshBoard } = useStore()
+  const { user, openAuth, unread, board, refreshBoard } = useStore()
   const [tab, setTab] = useState('feed')
+  const [chatWith, setChatWith] = useState(null)
+  const openChat = (username) => {
+    setChatWith(username)
+    setTab('inbox')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
   const friends = usePoll(() => (user ? api.friends() : Promise.resolve(null)), 10000, [user?.id])
   const feed = usePoll(() => (user ? api.friendFeed(50).then((d) => d.feed) : Promise.resolve(null)), 8000, [user?.id])
-  const inbox = usePoll(() => (user ? api.inbox(50) : Promise.resolve(null)), 8000, [user?.id])
-
-  // Opening the inbox marks it read (after a moment, so new items still show highlighted).
-  useEffect(() => {
-    if (tab !== 'inbox' || !inbox.data?.unread) return
-    const t = setTimeout(() => {
-      api.markInboxRead().then(() => setUnread(0), () => {})
-    }, 2500)
-    return () => clearTimeout(t)
-  }, [tab, inbox.data?.unread, setUnread])
 
   if (user === undefined) return null
   if (!user) {
@@ -670,7 +581,7 @@ export function SocialPage() {
   const incoming = friends.data?.incoming.length ?? 0
   const friendCount = friends.data?.friends.length ?? 0
   const ranks = Object.fromEntries((board ?? []).map((p) => [p.username, rankFor(p)]))
-  const error = friends.error || feed.error || inbox.error
+  const error = friends.error || feed.error
   const goToFriends = () => {
     document.getElementById('manage-friends')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     setTimeout(() => document.getElementById('add-friend')?.focus(), 400)
@@ -719,7 +630,7 @@ export function SocialPage() {
             {tab === 'feed' ? (
               <FeedTab feed={feed.data} ranks={ranks} hasFriends={friendCount > 0 || !friends.data} goToFriends={goToFriends} />
             ) : (
-              <InboxTab inbox={inbox.data} />
+              <ChatInbox initialWith={chatWith} />
             )}
           </div>
         </Card>
@@ -733,6 +644,7 @@ export function SocialPage() {
             <div className="p-2">
               <FriendsTab
                 data={friends.data}
+                onMessage={openChat}
                 refresh={async () => {
                   await friends.refresh()
                   feed.refresh()

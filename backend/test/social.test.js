@@ -174,3 +174,43 @@ test('achievements unlock from real activity and are visible to friends only', a
   assert.equal((await alice('GET', '/achievements?user=bob')).status, 403);
   assert.equal((await alice('GET', '/achievements?user=nobody_here')).status, 404);
 });
+
+test('chat: conversation list, timeline with reactions, and per-conversation read', async () => {
+  const ann = await user('chat_ann');
+  const ben = await user('chat_ben');
+  const cy = await user('chat_cy');
+  await ann('POST', '/friends/requests', { username: 'chat_ben' });
+  await ben('POST', '/friends/requests', { username: 'chat_ann' }); // accepts
+  await ann('POST', '/friends/requests', { username: 'chat_cy' });
+  await cy('POST', '/friends/requests', { username: 'chat_ann' }); // accepts
+
+  // ben trades, ann reacts and messages; ben replies
+  await ben('POST', '/stocks/WIFI/buy', { shares: 3 });
+  const tradeId = (await ann('GET', '/friends/feed')).body.feed.find((t) => t.user.username === 'chat_ben').id;
+  await ann('POST', `/trades/${tradeId}/reactions`, { reaction: 'fire' });
+  await ann('POST', '/messages', { to: 'chat_ben', body: 'nice pick', tradeId });
+  await ben('POST', '/messages', { to: 'chat_ann', body: 'thanks!' });
+
+  // ann's list: ben first (recent), cy after (friend, no chat yet)
+  const threads = (await ann('GET', '/messages/threads')).body.threads;
+  assert.deepEqual(threads.map((t) => t.user.username), ['chat_ben', 'chat_cy']);
+  assert.equal(threads[0].last.body, 'thanks!');
+  assert.equal(threads[0].last.mine, false);
+  assert.equal(threads[0].unread, 1);
+  assert.equal(threads[1].last, null);
+  assert.equal(threads[1].friend, true);
+
+  // ben's timeline with ann: ann's reaction, ann's message, ben's reply, in order
+  const thread = (await ben('GET', '/messages/thread?with=chat_ann')).body;
+  assert.equal(thread.friend, true);
+  assert.deepEqual(thread.items.map((i) => [i.type, i.mine]), [['reaction', false], ['message', false], ['message', true]]);
+  assert.equal(thread.items[0].trade.symbol, 'WIFI');
+  assert.equal(thread.items[1].trade.symbol, 'WIFI');
+
+  // reading the conversation clears its unread count (reaction + message for ben)
+  assert.equal((await ben('GET', '/messages/threads')).body.threads.find((t) => t.user.username === 'chat_ann').unread, 2);
+  assert.equal((await ben('POST', '/messages/read', { with: 'chat_ann' })).status, 200);
+  assert.equal((await ben('GET', '/messages/threads')).body.threads.find((t) => t.user.username === 'chat_ann').unread, 0);
+  assert.equal((await ben('GET', '/social/inbox')).body.unread, 0);
+  assert.equal((await ben('GET', '/messages/thread?with=nobody_here')).status, 404);
+});

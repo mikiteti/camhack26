@@ -147,6 +147,7 @@ export function TradeTicket({ stock, owned = 0, avgCost = null, onTraded }) {
           <button
             key={s}
             onClick={() => setSide(s)}
+            title={s === 'buy' ? 'Buy shares' : 'Sell shares'}
             className={`cursor-pointer rounded-full py-2 text-sm font-semibold capitalize transition ${
               side === s ? (s === 'buy' ? 'bg-up text-ink-950' : 'bg-down text-white') : 'text-ink-400 hover:text-ink-100'
             }`}

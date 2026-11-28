@@ -13,14 +13,4 @@ export const REACTIONS = [
 
 export const reactionById = Object.fromEntries(REACTIONS.map((r) => [r.id, r]))
 
-// One-tap messages. Users can also type their own (max 140 characters).
-export const QUICK_MESSAGES = [
-  'I hope this one goes up',
-  'Are you holding this one?',
-  'What made you pick this one?',
-  "I didn’t see that coming",
-  'How did you spot this one?',
-  'When are you planning to sell?',
-]
-
 export const MAX_MESSAGE = 140

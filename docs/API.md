@@ -43,6 +43,9 @@ Errors always look like `{ "error": "human readable message" }`.
 | DELETE | `/trades/:id/reactions` | 🔒 | Remove your reaction |
 | POST | `/messages` | 🔒 | Send a friend a short message |
 | GET | `/messages?with=username` | 🔒 | Conversation with one friend |
+| GET | `/messages/threads` | 🔒 | Chat list: friends + people you've messaged, with last message and unread |
+| GET | `/messages/thread?with=username` | 🔒 | Chat timeline with one person (messages + reactions) |
+| POST | `/messages/read` | 🔒 | Mark one conversation as read |
 | GET | `/social/inbox` | 🔒 | Reactions to your trades + messages to you |
 | POST | `/social/inbox/read` | 🔒 | Mark your inbox as read |
 | GET | `/friends/board` | 🔒 | You + friends ranked by net worth |
@@ -187,6 +190,26 @@ Body: `{ "to": "bob", "body": "Diamond hands!", "tradeId": 41 }` (`tradeId` opti
 
 ### `GET /messages?with=bob&limit=50`
 The conversation with one friend, oldest first. → `{ "messages": [ ...same shape... ] }`
+
+### `GET /messages/threads`
+The chat list: your friends plus anyone you've messaged, most recent conversation first (friends you haven't talked to yet come last, A–Z).
+```json
+{ "threads": [ { "user": { "id": 2, "username": "bob" }, "friend": true, "unread": 1,
+  "last": { "type": "message", "mine": false, "body": "thanks!", "createdAt": "..." } },
+  { "user": { "id": 3, "username": "cy" }, "friend": true, "unread": 0, "last": null } ] }
+```
+`last` can also be `{ "type": "reaction", "mine", "reaction", "trade": { "side", "shares", "symbol" }, "createdAt" }`.
+
+### `GET /messages/thread?with=bob&limit=100`
+One conversation as a chat timeline, oldest first: messages both ways plus reactions to each other's trades.
+```json
+{ "with": { "id": 2, "username": "bob" }, "friend": true, "items": [
+  { "type": "reaction", "id": "r5", "mine": true, "from": {...}, "reaction": "fire", "trade": { "id": 41, "side": "buy", "shares": 3, "symbol": "WIFI" }, "createdAt": "..." },
+  { "type": "message", "id": "m3", "mine": true, "from": {...}, "to": {...}, "body": "nice pick", "trade": {...}, "createdAt": "...", "read": true } ] }
+```
+
+### `POST /messages/read`
+Body: `{ "with": "bob" }`. Marks bob's messages to you and his reactions to your trades as read. → `{ "ok": true }`
 
 ### `GET /social/inbox?limit=30`
 Reactions to your trades and messages sent to you, newest first, plus how many are unread.

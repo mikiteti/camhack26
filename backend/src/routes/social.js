@@ -217,6 +217,114 @@ export function socialRoutes(db) {
     res.json({ messages: ids.reverse().map((row) => publicMessage(db, row.id)) });
   });
 
+  // ---------- chat: conversation list, timeline, mark read ----------
+
+  const lastMessageWith = db.prepare(`SELECT id, created_at FROM messages
+    WHERE (from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?)
+    ORDER BY id DESC LIMIT 1`);
+  const lastReactionWith = db.prepare(`
+    SELECT r.id, r.reaction, r.created_at, r.user_id, t.side, t.shares, s.symbol
+    FROM reactions r JOIN trades t ON t.id = r.trade_id JOIN stocks s ON s.id = t.stock_id
+    WHERE (r.user_id = ? AND t.user_id = ?) OR (r.user_id = ? AND t.user_id = ?)
+    ORDER BY r.created_at DESC, r.id DESC LIMIT 1`);
+  const unreadFrom = db.prepare(`SELECT
+      (SELECT COUNT(*) FROM messages WHERE from_user_id = ? AND to_user_id = ? AND read_at IS NULL) +
+      (SELECT COUNT(*) FROM reactions r JOIN trades t ON t.id = r.trade_id
+        WHERE r.user_id = ? AND t.user_id = ? AND r.read_at IS NULL) AS n`);
+
+  // Everyone you can chat with: your friends plus anyone you've messaged before.
+  // Most recent conversation first; friends you haven't talked to yet come last.
+  r.get('/messages/threads', (req, res) => {
+    const me = req.user.id;
+    const people = db
+      .prepare(`
+        SELECT u.id, u.username, MAX(src.friend) AS friend FROM (
+          SELECT CASE WHEN requester_id = ? THEN addressee_id ELSE requester_id END AS id, 1 AS friend
+            FROM friendships WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)
+          UNION ALL
+          SELECT CASE WHEN from_user_id = ? THEN to_user_id ELSE from_user_id END AS id, 0 AS friend
+            FROM messages WHERE from_user_id = ? OR to_user_id = ?
+        ) src JOIN users u ON u.id = src.id
+        GROUP BY u.id`)
+      .all(me, me, me, me, me, me);
+
+    const threads = people.map((p) => {
+      const m = lastMessageWith.get(me, p.id, p.id, me);
+      const rx = lastReactionWith.get(me, p.id, p.id, me);
+      let last = null;
+      const msgAt = m ? m.created_at : null;
+      const rxAt = rx ? rx.created_at : null;
+      if (msgAt && (!rxAt || msgAt >= rxAt)) {
+        const pm = publicMessage(db, m.id);
+        last = { type: 'message', mine: pm.from.id === me, body: pm.body, createdAt: pm.createdAt };
+      } else if (rx) {
+        last = { type: 'reaction', mine: rx.user_id === me, reaction: rx.reaction, trade: { side: rx.side, shares: round(rx.shares), symbol: rx.symbol }, createdAt: toIso(rx.created_at) };
+      }
+      return { user: { id: p.id, username: p.username }, friend: Boolean(p.friend), last, unread: unreadFrom.get(p.id, me, p.id, me).n };
+    });
+    threads.sort((a, b) => {
+      if (a.last && b.last) return b.last.createdAt.localeCompare(a.last.createdAt);
+      if (a.last || b.last) return a.last ? -1 : 1;
+      return a.user.username.localeCompare(b.user.username, undefined, { sensitivity: 'base' });
+    });
+    res.json({ threads });
+  });
+
+  // One conversation as a chat timeline, oldest first: messages both ways, plus reactions
+  // to each other's trades. ?with=username&limit=100
+  r.get('/messages/thread', (req, res) => {
+    const me = req.user.id;
+    const other = typeof req.query.with === 'string' ? findUser.get(req.query.with) : null;
+    if (!other) throw new HttpError(404, 'No user with that username');
+    const limit = limitFrom(req.query.limit, 100, 300);
+
+    const messages = db
+      .prepare(`SELECT id FROM messages
+        WHERE (from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?)
+        ORDER BY id DESC LIMIT ?`)
+      .all(me, other.id, other.id, me, limit)
+      .map((row) => {
+        const m = publicMessage(db, row.id);
+        return { type: 'message', ...m, id: `m${m.id}`, mine: m.from.id === me };
+      });
+    const reactions = db
+      .prepare(`
+        SELECT r.id, r.reaction, r.created_at, r.read_at, r.user_id, t.id AS trade_id, t.side, t.shares, s.symbol
+        FROM reactions r JOIN trades t ON t.id = r.trade_id JOIN stocks s ON s.id = t.stock_id
+        WHERE (r.user_id = ? AND t.user_id = ?) OR (r.user_id = ? AND t.user_id = ?)
+        ORDER BY r.created_at DESC, r.id DESC LIMIT ?`)
+      .all(me, other.id, other.id, me, limit)
+      .map((row) => ({
+        type: 'reaction',
+        id: `r${row.id}`,
+        mine: row.user_id === me,
+        from: row.user_id === me ? { id: me, username: req.user.username } : { id: other.id, username: other.username },
+        reaction: row.reaction,
+        trade: { id: row.trade_id, side: row.side, shares: round(row.shares), symbol: row.symbol },
+        createdAt: toIso(row.created_at),
+        read: Boolean(row.read_at),
+      }));
+    // Timestamps are to the second; within the same second, reactions come first
+    // (people usually react before they type), then messages in the order they were sent.
+    const seq = (i) => Number(i.id.slice(1));
+    const items = [...messages, ...reactions]
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || (a.type === b.type ? seq(a) - seq(b) : a.type === 'reaction' ? -1 : 1))
+      .slice(-limit);
+    res.json({ with: { id: other.id, username: other.username }, friend: areFriends(me, other.id), items });
+  });
+
+  // Mark one conversation as read (their messages to you and their reactions to your trades).
+  // Body: { with: username }
+  r.post('/messages/read', (req, res) => {
+    const me = req.user.id;
+    const other = typeof req.body?.with === 'string' ? findUser.get(req.body.with) : null;
+    if (!other) throw new HttpError(404, 'No user with that username');
+    db.prepare("UPDATE messages SET read_at = datetime('now') WHERE from_user_id = ? AND to_user_id = ? AND read_at IS NULL").run(other.id, me);
+    db.prepare(`UPDATE reactions SET read_at = datetime('now')
+      WHERE user_id = ? AND read_at IS NULL AND trade_id IN (SELECT id FROM trades WHERE user_id = ?)`).run(other.id, me);
+    res.json({ ok: true });
+  });
+
   // ---------- inbox: reactions to your trades + messages to you ----------
 
   // Newest first, with an unread count. ?limit=30
