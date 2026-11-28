@@ -1,4 +1,5 @@
 // Stock detail: #1 price header + hero line chart, #2 trade ticket, your position.
+import { IconArrowLeft, IconGhost } from '@tabler/icons-react'
 import { useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtPrice, fmtShares, fmtSigned } from '../lib/format.js'
@@ -30,10 +31,10 @@ export function StockPage({ symbol }) {
   if (stockPoll.error?.status === 404) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-24 text-center sm:px-6">
-        <div className="text-6xl">🫥</div>
+        <IconGhost size={64} stroke={1.5} className="mx-auto text-ink-400" />
         <h1 className="mt-4 text-2xl font-semibold">${symbol} isn't listed</h1>
         <a href={href.market} className="mt-4 inline-block text-accent hover:underline">
-          ← Back to the market
+          <IconArrowLeft size={16} className="inline -mt-0.5" /> Back to the market
         </a>
       </div>
     )
@@ -51,8 +52,8 @@ export function StockPage({ symbol }) {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <a href={href.market} className="text-sm text-ink-400 hover:text-ink-100">
-        ← Market
+      <a href={href.market} className="inline-flex items-center gap-1 text-sm text-ink-400 hover:text-ink-100">
+        <IconArrowLeft size={15} /> Market
       </a>
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_380px]">

@@ -1,11 +1,12 @@
 // Components for the market (home) page: #7 tape + stats, #8 featured, #6 movers, #3 list.
+import { IconCaretDownFilled, IconCaretUpFilled, IconFlame, IconStar, IconStarFilled, IconTrendingDown, IconTrendingUp } from '@tabler/icons-react'
 import { useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtCompact, fmtPrice } from '../lib/format.js'
 import { href, useFlash, usePoll } from '../lib/hooks.js'
 import { memeLook } from '../lib/memes.js'
 import { Sparkline, withNow } from './charts.jsx'
-import { Card, Change, MemeAvatar, SectionTitle, Skeleton } from './ui.jsx'
+import { Card, Change, MemeAvatar, MemeIcon, SectionTitle, Skeleton } from './ui.jsx'
 
 // ---------- #7 Ticker tape ----------
 export function TickerTape({ stocks }) {
@@ -22,7 +23,7 @@ export function TickerTape({ stocks }) {
             href={href.stock(s.symbol)}
             className="flex items-center gap-2 px-5 py-2.5 text-sm whitespace-nowrap hover:bg-ink-800/60"
           >
-            <span aria-hidden>{memeLook(s.symbol).emoji}</span>
+            <MemeIcon symbol={s.symbol} size={15} className="text-ink-300" />
             <span className="font-semibold">${s.symbol}</span>
             <span className="num text-ink-300">{fmtPrice(s.price)}</span>
             <Change pct={s.changePercent24h} className="text-xs" />
@@ -57,8 +58,8 @@ export function StatsStrip({ stocks }) {
       label: 'Market mood',
       value: (
         <span className="num">
-          <span className="text-up">{up}▲</span> <span className="text-ink-400">/</span>{' '}
-          <span className="text-down">{down}▼</span>
+          <span className="inline-flex items-center text-up">{up}<IconCaretUpFilled size={14} /></span> <span className="text-ink-400">/</span>{' '}
+          <span className="inline-flex items-center text-down">{down}<IconCaretDownFilled size={14} /></span>
         </span>
       ),
     },
@@ -87,13 +88,13 @@ export function MemeOfTheDay({ stock, points }) {
       className="group relative block overflow-hidden rounded-card bg-ink-900 ring-1 ring-ink-700 transition hover:ring-ink-600"
     >
       <div className="absolute inset-0 grid-bg opacity-60" />
-      <div className="absolute -right-10 -top-16 text-[220px] leading-none opacity-[0.08] transition group-hover:scale-105 group-hover:opacity-[0.12]">
-        {memeLook(stock.symbol).emoji}
+      <div className="absolute -bottom-10 -right-8 leading-none opacity-[0.08] transition group-hover:scale-105 group-hover:opacity-[0.12]">
+        <MemeIcon symbol={stock.symbol} size={220} stroke={1.25} />
       </div>
       <div className="relative flex h-full flex-col justify-between gap-8 p-6 sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-accent ring-1 ring-accent/30">
-            🔥 Meme of the day
+            <IconFlame size={13} stroke={2.2} /> Meme of the day
           </span>
           <Change pct={stock.changePercent24h} chip />
         </div>
@@ -161,11 +162,11 @@ export function FeaturedCarousel({ stocks, histories }) {
 }
 
 // ---------- #6 Top movers ----------
-function MoversColumn({ stocks, title, subtitle, list, tone, empty }) {
+function MoversColumn({ stocks, icon: Icon, title, subtitle, list, tone, empty }) {
   return (
     <Card className={`p-5 ${tone === 'up' ? 'bg-gradient-to-b from-up/[0.07] to-transparent' : 'bg-gradient-to-b from-down/[0.07] to-transparent'}`}>
       <div className="flex items-baseline justify-between">
-        <h3 className="font-semibold">{title}</h3>
+        <h3 className="flex items-center gap-2 font-semibold"><Icon size={18} className={tone === 'up' ? 'text-up' : 'text-down'} />{title}</h3>
         <span className="text-xs text-ink-400">{subtitle}</span>
       </div>
       <div className="mt-4 space-y-1">
@@ -203,8 +204,8 @@ export function Movers({ stocks }) {
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <MoversColumn stocks={stocks} title="🚀 Mooning" subtitle="Top gainers · 24h" list={gainers} tone="up" empty="Nothing's pumping. Be the catalyst." />
-      <MoversColumn stocks={stocks} title="📉 Getting rugged" subtitle="Top losers · 24h" list={losers} tone="down" empty="No one's down bad. Yet." />
+      <MoversColumn stocks={stocks} icon={IconTrendingUp} title="Mooning" subtitle="Top gainers · 24h" list={gainers} tone="up" empty="Nothing's pumping. Be the catalyst." />
+      <MoversColumn stocks={stocks} icon={IconTrendingDown} title="Getting rugged" subtitle="Top losers · 24h" list={losers} tone="down" empty="No one's down bad. Yet." />
     </div>
   )
 }
@@ -224,7 +225,7 @@ const TABS = [
   { id: 'gainers', label: 'Top gainers' },
   { id: 'losers', label: 'Top losers' },
   { id: 'cheap', label: 'Cheapest' },
-  { id: 'hodl', label: '⭐ Hodl list' },
+  { id: 'hodl', label: 'Hodl list', icon: IconStarFilled },
 ]
 
 export function useHistories(stocks, range = '24h') {
@@ -254,10 +255,10 @@ function Row({ s, points, starred, onStar }) {
       <td className="w-10 py-3 pl-4 pr-1 sm:pl-5">
         <button
           onClick={() => onStar(s.symbol)}
-          className={`cursor-pointer text-base transition ${starred ? 'text-accent' : 'text-ink-600 hover:text-ink-300'}`}
+          className={`grid cursor-pointer place-items-center transition ${starred ? 'text-accent' : 'text-ink-600 hover:text-ink-300'}`}
           aria-label={starred ? `Remove ${s.symbol} from Hodl list` : `Add ${s.symbol} to Hodl list`}
         >
-          {starred ? '★' : '☆'}
+          {starred ? <IconStarFilled size={18} /> : <IconStar size={18} />}
         </button>
       </td>
       <td className="w-full max-w-0 py-3 pr-3 sm:w-auto sm:max-w-none">
@@ -331,10 +332,11 @@ export function MarketList({ stocks, histories }) {
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={`shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-sm transition ${
+            className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm transition ${
               tab === t.id ? 'bg-ink-100 font-medium text-ink-950' : 'bg-ink-800 text-ink-300 ring-1 ring-ink-700 hover:text-ink-100'
             }`}
           >
+            {t.icon && <t.icon size={14} />}
             {t.label}
           </button>
         ))}
@@ -366,7 +368,7 @@ export function MarketList({ stocks, histories }) {
             {stocks && rows.length === 0 && (
               <tr className="border-t border-ink-800">
                 <td colSpan={6} className="px-5 py-10 text-center text-sm text-ink-400">
-                  Your Hodl list is empty. Tap ☆ next to a meme to add it.
+                  Your Hodl list is empty. Tap <IconStar size={14} className="inline -mt-0.5" /> next to a meme to add it.
                 </td>
               </tr>
             )}

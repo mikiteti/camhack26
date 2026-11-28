@@ -1,3 +1,4 @@
+import { IconRocket, IconSparkles } from '@tabler/icons-react'
 import { useFlash, useRoute, href } from '../lib/hooks.js'
 import { fmtAura } from '../lib/format.js'
 import { useStore } from '../lib/store.jsx'
@@ -7,7 +8,7 @@ function Logo() {
   return (
     <a href={href.market} className="flex items-center gap-2.5">
       <span className="grid size-8 place-items-center rounded-lg bg-ink-800 ring-1 ring-ink-600">
-        <span className="text-base">🚀</span>
+        <IconRocket size={18} stroke={2} className="text-accent" />
       </span>
       <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">
         Meme<span className="text-accent">X</span>
@@ -25,7 +26,7 @@ function AuraPill({ aura, netWorth }) {
       }`}
       title={netWorth != null ? `Cash: ${fmtAura(aura)} aura · Net worth: ${fmtAura(netWorth)} aura` : "Your aura balance"}
     >
-      <span aria-hidden>✨</span>
+      <IconSparkles size={15} aria-hidden />
       {fmtAura(aura)}
       <span className="hidden text-xs opacity-70 sm:inline">aura</span>
     </span>

@@ -1,3 +1,4 @@
+import { IconLogin, IconSparkles, IconX } from '@tabler/icons-react'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../lib/store.jsx'
 import { Button, ErrorNote } from './ui.jsx'
@@ -65,10 +66,12 @@ export function AuthModal() {
           className="absolute right-4 top-4 grid size-8 cursor-pointer place-items-center rounded-full text-ink-400 hover:bg-ink-800 hover:text-ink-100"
           aria-label="Close"
         >
-          ✕
+          <IconX size={16} />
         </button>
 
-        <div className="text-4xl">{isRegister ? '✨' : '👋'}</div>
+        <div className="grid size-12 place-items-center rounded-2xl bg-accent-soft text-accent ring-1 ring-accent/30">
+          {isRegister ? <IconSparkles size={24} /> : <IconLogin size={24} />}
+        </div>
         <h2 id="auth-title" className="mt-3 text-2xl font-semibold tracking-tight">
           {isRegister ? 'Claim your aura' : 'Welcome back'}
         </h2>

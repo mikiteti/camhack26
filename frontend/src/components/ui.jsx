@@ -1,4 +1,5 @@
 // Small shared UI primitives. Keep styling here so pages stay readable.
+import { IconCaretDownFilled, IconCaretUpFilled } from '@tabler/icons-react'
 import { direction, fmtAura, fmtPct } from '../lib/format.js'
 import { memeLook } from '../lib/memes.js'
 
@@ -54,21 +55,33 @@ const dirChip = {
 // Percentage change, coloured by direction. `chip` renders it as a pill.
 export function Change({ pct, chip = false, className = '' }) {
   const d = direction(pct)
-  const arrow = d === 'up' ? '▲' : d === 'down' ? '▼' : '•'
   if (chip) {
     return (
       <span className={`num inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${dirChip[d]} ${className}`}>
-        <span className="text-[9px]">{arrow}</span>
+        <DirIcon d={d} size={10} />
         {fmtPct(pct)}
       </span>
     )
   }
   return (
     <span className={`num inline-flex items-center gap-1 ${dirText[d]} ${className}`}>
-      <span className="text-[0.7em]">{arrow}</span>
+      <DirIcon d={d} size="0.85em" />
       {fmtPct(pct)}
     </span>
   )
+}
+
+// Up / down caret for price changes (flat shows a small dot).
+export function DirIcon({ d, size = 12 }) {
+  if (d === 'up') return <IconCaretUpFilled size={size} aria-hidden />
+  if (d === 'down') return <IconCaretDownFilled size={size} aria-hidden />
+  return <span className="inline-block size-1 rounded-full bg-current" aria-hidden />
+}
+
+// A stock's Tabler icon on its own (no tile), e.g. for the ticker tape.
+export function MemeIcon({ symbol, ...props }) {
+  const { Icon } = memeLook(symbol)
+  return <Icon aria-hidden {...props} />
 }
 
 export const textFor = (n) => dirText[direction(n)]
@@ -77,18 +90,19 @@ export const textFor = (n) => dirText[direction(n)]
 export function MemeAvatar({ symbol, size = 'md' }) {
   const look = memeLook(symbol)
   const sizes = {
-    sm: 'size-8 text-base rounded-lg',
-    md: 'size-10 text-xl rounded-xl',
-    lg: 'size-14 text-3xl rounded-2xl',
-    xl: 'size-20 text-5xl rounded-3xl',
+    sm: 'size-8 rounded-lg',
+    md: 'size-10 rounded-xl',
+    lg: 'size-14 rounded-2xl',
+    xl: 'size-20 rounded-3xl',
   }
+  const iconSizes = { sm: 18, md: 22, lg: 30, xl: 44 }
   return (
     <span
       className={`grid shrink-0 place-items-center ring-1 ring-white/10 ${sizes[size]}`}
       style={{ background: `linear-gradient(135deg, ${look.from}, ${look.to})` }}
       aria-hidden
     >
-      <span className="drop-shadow-[0_2px_4px_rgb(0_0_0/0.35)]">{look.emoji}</span>
+      <look.Icon size={iconSizes[size]} stroke={2} className="text-white drop-shadow-[0_2px_4px_rgb(0_0_0/0.35)]" />
     </span>
   )
 }

@@ -1,4 +1,5 @@
-// #4 Portfolio: net worth, P&L vs the 1,000,000 starting aura, holdings, recent trades.
+// #4 Portfolio: aura balance, net worth and P&L vs the 1,000,000 starting aura, holdings, recent trades.
+import { IconBriefcase, IconPackage, IconSparkles } from '@tabler/icons-react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtPct, fmtPrice, fmtShares, fmtSigned, timeAgo } from '../lib/format.js'
 import { href, usePoll } from '../lib/hooks.js'
@@ -16,7 +17,7 @@ export function PortfolioPage() {
   if (!user) {
     return (
       <div className="mx-auto max-w-md px-4 py-24 text-center">
-        <div className="text-6xl">💼</div>
+        <IconBriefcase size={64} stroke={1.5} className="mx-auto text-ink-400" />
         <h1 className="mt-4 text-2xl font-semibold tracking-tight">Your bags live here</h1>
         <p className="mt-2 text-ink-300">Log in to see your aura, holdings and profit.</p>
         <div className="mt-6 flex justify-center gap-3">
@@ -43,38 +44,41 @@ export function PortfolioPage() {
           className={`absolute -right-24 -top-24 size-72 rounded-full blur-3xl ${pnl >= 0 ? 'bg-up/15' : 'bg-down/15'}`}
         />
         <div className="relative grid gap-8 md:grid-cols-[1fr_auto] md:items-end">
+          {/* Headline = aura balance: the exact same number as the navbar pill. */}
           <div>
-            <div className="text-sm text-ink-400">@{user.username} · Net worth (aura balance + holdings)</div>
+            <div className="text-sm text-ink-400">@{user.username} · <IconSparkles size={14} className="inline -mt-0.5" /> Aura balance</div>
             {p ? (
-              <div className="num mt-2 text-5xl font-semibold tracking-tight sm:text-6xl">
-                {fmtAura(p.netWorth)}
-                <span className="ml-2 text-xl text-aura">aura</span>
+              <div className="num mt-2 text-5xl font-semibold tracking-tight text-aura sm:text-6xl">
+                {fmtAura(p.aura)}
+                <span className="ml-2 text-xl opacity-70">aura</span>
               </div>
             ) : (
               <Skeleton className="mt-2 h-14 w-72" />
             )}
             {p && (
-              <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                <span className={`num font-medium ${textFor(pnl)}`}>{fmtSigned(pnl)}</span>
-                <Change pct={pnlPct} chip />
-                <span className="text-ink-400">since you started with 1,000,000</span>
-              </div>
+              <div className="mt-3 text-sm text-ink-400">Available to spend on memes</div>
             )}
           </div>
 
+          {/* Net worth = balance + value of holdings, shown separately. */}
           {p && (
-            <div className="w-full md:w-72">
-              <div className="flex justify-between text-xs text-ink-400">
-                <span>✨ Aura balance</span>
-                <span>Holdings</span>
+            <div className="w-full md:w-80">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs text-ink-400">Net worth (balance + holdings)</span>
+                <span className="num text-lg font-semibold">{fmtAura(p.netWorth)}</span>
               </div>
-              <div className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-ink-800">
+              <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 text-xs">
+                <span className={`num font-medium ${textFor(pnl)}`}>{fmtSigned(pnl)}</span>
+                <Change pct={pnlPct} chip />
+                <span className="text-ink-400">vs starting {STARTING_AURA.toLocaleString('en-GB')}</span>
+              </div>
+              <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-ink-800">
                 <div className="h-full bg-aura" style={{ width: `${cashShare}%` }} />
                 <div className="h-full bg-accent" style={{ width: `${100 - cashShare}%` }} />
               </div>
-              <div className="num mt-2 flex justify-between text-sm">
-                <span className="text-aura">{fmtAura(p.aura)}</span>
-                <span className="text-accent">{fmtAura(p.holdingsValue)}</span>
+              <div className="num mt-2 flex justify-between text-xs">
+                <span className="text-aura">Balance {fmtAura(p.aura)}</span>
+                <span className="text-accent">Holdings {fmtAura(p.holdingsValue)}</span>
               </div>
             </div>
           )}
@@ -96,7 +100,7 @@ export function PortfolioPage() {
               </div>
             ) : p.holdings.length === 0 ? (
               <div className="px-6 py-14 text-center">
-                <div className="text-4xl">🫙</div>
+                <IconPackage size={44} stroke={1.5} className="mx-auto text-ink-400" />
                 <p className="mt-3 text-ink-300">No bags yet.</p>
                 <a href={href.market} className="mt-4 inline-block">
                   <Button>Browse the market</Button>

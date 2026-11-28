@@ -1,3 +1,4 @@
+import { IconSparkles } from '@tabler/icons-react'
 import { useStore } from '../lib/store.jsx'
 import {
   FeaturedCarousel,
@@ -49,7 +50,7 @@ export function MarketPage() {
             <div className="rounded-2xl bg-aura/10 p-4 ring-1 ring-aura/25">
               <div className="text-xs text-ink-400">Ready to spend</div>
               <div className="num mt-1 text-2xl font-semibold text-aura">
-                ✨ {fmtAura(aura)}
+                <IconSparkles size={22} className="inline -mt-1" /> {fmtAura(aura)}
               </div>
             </div>
           ) : (

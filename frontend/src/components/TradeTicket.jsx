@@ -1,4 +1,5 @@
 // #2 Buy / Sell ticket with a live quote from GET /stocks/:symbol/quote.
+import { IconCash, IconInfoCircle, IconRocket } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { api, maxAffordableShares } from '../lib/api.js'
 import { fmtAura, fmtPct, fmtPrice, fmtShares } from '../lib/format.js'
@@ -93,7 +94,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
 
   return (
     <Card className="relative p-5">
-      {celebrate && <Confetti key={celebrate.key} emoji={isBuy ? '🚀' : memeLook(stock.symbol).emoji} />}
+      {celebrate && <Confetti key={celebrate.key} Icon={isBuy ? IconRocket : memeLook(stock.symbol).Icon} />}
 
       {/* side switch */}
       <div className="grid grid-cols-2 rounded-full bg-ink-800 p-1 ring-1 ring-ink-700">
@@ -193,7 +194,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
         <div className="pt-1.5">
           <div className="flex items-baseline justify-between text-xs">
             <span className="text-ink-400" title="How much your trade moves the price. Bigger trades move it more.">
-              Price impact ⓘ
+              Price impact <IconInfoCircle size={13} className="inline -mt-0.5" />
             </span>
             <span className={quote ? impact.text : 'text-ink-400'}>{quote ? impact.label : '—'}</span>
           </div>
@@ -232,7 +233,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
 
       {celebrate && (
         <div key={celebrate.key} className="mt-3 animate-pop-in rounded-xl bg-up/10 px-4 py-3 text-center text-sm text-up ring-1 ring-up/25">
-          {isBuy ? '🚀' : '💸'} {celebrate.text} for <span className="num font-semibold">{fmtAura(celebrate.aura)}</span> aura
+          {isBuy ? <IconRocket size={16} className="inline -mt-0.5" /> : <IconCash size={16} className="inline -mt-0.5" />} {celebrate.text} for <span className="num font-semibold">{fmtAura(celebrate.aura)}</span> aura
         </div>
       )}
     </Card>
