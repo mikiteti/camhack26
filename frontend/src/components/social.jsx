@@ -212,8 +212,8 @@ function FeedTab({ feed, hasFriends, goToFriends }) {
   if (!feed) return <ListSkeleton />
   if (!hasFriends) {
     return (
-      <EmptyState icon={IconUsers} title="Trading is better with friends">
-        Add friends to see what they buy and sell, react to their moves and send quick messages.
+      <EmptyState icon={IconUsers} title="See what your friends trade">
+        Add a friend by username to see their trades here.
         <button onClick={goToFriends} className="mt-3 block w-full cursor-pointer text-sm font-medium text-accent hover:underline">
           Add a friend
         </button>
@@ -221,7 +221,7 @@ function FeedTab({ feed, hasFriends, goToFriends }) {
     )
   }
   if (!feed.length) {
-    return <EmptyState icon={IconUsers} title="Quiet in here">Your friends haven't traded yet. Nudge them.</EmptyState>
+    return <EmptyState icon={IconUsers} title="No trades from friends">You’ll see their next buy or sell here.</EmptyState>
   }
   return (
     <ul className="space-y-1">
@@ -291,8 +291,8 @@ function InboxTab({ inbox }) {
   if (!inbox) return <ListSkeleton />
   if (!inbox.items.length) {
     return (
-      <EmptyState icon={IconMessageCircle} title="Nothing yet">
-        When friends react to your trades or message you, it shows up here.
+      <EmptyState icon={IconMessageCircle} title="Your inbox is empty">
+        Messages and reactions to your trades appear here.
       </EmptyState>
     )
   }
@@ -372,7 +372,7 @@ function FriendsTab({ data, refresh }) {
       ) : (
         <>
           {data.incoming.length > 0 && (
-            <Section title="Requests for you" count={data.incoming.length}>
+            <Section title="Incoming requests" count={data.incoming.length}>
               {data.incoming.map((r) => (
                 <PersonRow key={r.requestId} username={r.username} sub={`asked ${timeAgo(r.createdAt)}`}>
                   <IconButton label={`Accept ${r.username}`} tone="accent" disabled={busy} onClick={() => act(() => api.acceptFriend(r.requestId))}>
@@ -387,7 +387,7 @@ function FriendsTab({ data, refresh }) {
           )}
 
           <Section title="Friends" count={data.friends.length}>
-            {data.friends.length === 0 && <p className="px-2 py-3 text-sm text-ink-400">No friends yet. Add someone above.</p>}
+            {data.friends.length === 0 && <p className="px-2 py-3 text-sm text-ink-400">Enter a username above to send a friend request.</p>}
             {data.friends.map((f) => (
               <div key={f.id}>
                 <PersonRow username={f.username} sub={`friends since ${new Date(f.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`}>
@@ -418,7 +418,7 @@ function FriendsTab({ data, refresh }) {
           </Section>
 
           {data.outgoing.length > 0 && (
-            <Section title="Waiting for them" count={data.outgoing.length}>
+            <Section title="Sent requests" count={data.outgoing.length}>
               {data.outgoing.map((r) => (
                 <PersonRow key={r.requestId} username={r.username} sub="request sent">
                   <button
@@ -517,7 +517,7 @@ export function SocialPanel() {
 
   const incoming = friends.data?.incoming.length ?? 0
   const tabs = [
-    { id: 'feed', label: 'Friends feed' },
+    { id: 'feed', label: 'Friends’ trades' },
     { id: 'inbox', label: 'Inbox', badge: unread },
     { id: 'friends', label: 'Friends', badge: incoming },
   ]

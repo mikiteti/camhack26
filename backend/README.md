@@ -17,7 +17,7 @@ cd backend && npm install && npm run dev
 npm test                          # runs the API tests against an in-memory DB
 ```
 
-The database file lives in `backend/data/` locally and in dev compose, or in the `exchange-data` Docker volume. Seed stocks are added automatically on startup. Copy `.env.example` to see the settings.
+The database file lives in `backend/data/` locally and in dev compose, or in the `exchange-data` Docker volume. On startup, the server adds missing seed stocks and refreshes the descriptions of existing seed stocks in place. Copy `.env.example` to see the settings.
 
 ## How prices work (AMM)
 

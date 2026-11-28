@@ -106,7 +106,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
               side === s ? (s === 'buy' ? 'bg-up text-ink-950' : 'bg-down text-white') : 'text-ink-400 hover:text-ink-100'
             }`}
           >
-            {s === 'buy' ? 'Pump (buy)' : 'Dump (sell)'}
+            {s === 'buy' ? 'Buy' : 'Sell'}
           </button>
         ))}
       </div>
@@ -160,9 +160,9 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
           onClick={() => (user ? setInput(String(maxShares || 0)) : openAuth('register'))}
           disabled={user && !maxShares}
           className="cursor-pointer rounded-xl bg-accent-soft py-2 text-sm font-semibold text-accent ring-1 ring-accent/30 transition hover:bg-accent hover:text-ink-950 disabled:cursor-not-allowed disabled:opacity-40"
-          title={isBuy ? 'Most you can afford' : 'Everything you own'}
+          title={isBuy ? 'Fill in the most shares you can buy' : 'Fill in all the shares you own'}
         >
-          {isBuy ? 'YOLO' : 'MAX'}
+          Max
         </button>
       </div>
 
@@ -193,7 +193,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
         {/* price impact meter */}
         <div className="pt-1.5">
           <div className="flex items-baseline justify-between text-xs">
-            <span className="text-ink-400" title="How much your trade moves the price. Bigger trades move it more.">
+            <span className="text-ink-400" title="The estimated percentage change in the meme’s price after this trade.">
               Price impact <IconInfoCircle size={13} className="inline -mt-0.5" />
             </span>
             <span className={quote ? impact.text : 'text-ink-400'}>{quote ? impact.label : '—'}</span>
@@ -211,8 +211,8 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
         <div className="mt-3">
           <ErrorNote>
             {tradeError ||
-              (cantAfford && `Not enough aura. You have ${fmtAura(aura)}.`) ||
-              (notEnoughShares && `You only own ${fmtShares(owned)} $${stock.symbol}.`) ||
+              (cantAfford && `Your balance of ${fmtAura(aura)} aura won’t cover this purchase.`) ||
+              (notEnoughShares && `You own ${fmtShares(owned)} shares of ${stock.symbol}.`) ||
               quoteError}
           </ErrorNote>
         </div>
@@ -227,7 +227,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
         {!user
           ? 'Sign up to trade'
           : busy
-            ? 'Sending…'
+            ? 'Placing trade…'
             : `${isBuy ? 'Buy' : 'Sell'} ${validShares ? fmtShares(shares) : ''} $${stock.symbol}`}
       </Button>
 

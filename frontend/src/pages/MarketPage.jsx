@@ -27,7 +27,7 @@ export function MarketPage() {
     <div className="mx-auto max-w-6xl space-y-10 px-4 py-8 sm:px-6">
       {stocksError && (
         <ErrorNote>
-          Can't reach the backend ({stocksError.message}). Is it running on localhost:3000?
+          We couldn’t load the market. Please try again in a moment.
         </ErrorNote>
       )}
 
@@ -37,15 +37,15 @@ export function MarketPage() {
         <div className="flex flex-col justify-between gap-6 rounded-card bg-ink-900 p-6 ring-1 ring-ink-700 sm:p-8">
           <div>
             <h1 className="text-3xl font-semibold leading-tight tracking-tight text-balance">
-              The stock market, <span className="text-accent">but for memes.</span>
+              Buy and sell <span className="text-accent">meme shares</span>
             </h1>
             <p className="mt-3 text-ink-300">
-              Trade internet culture with aura. Every buy pumps the price, every sell dumps it.
+              Trades use aura. Buying raises a meme’s share price, and selling lowers it.
             </p>
           </div>
           {user ? (
             <div className="rounded-2xl bg-aura/10 p-4 ring-1 ring-aura/25">
-              <div className="text-xs text-ink-400">Ready to spend</div>
+              <div className="text-xs text-ink-400">Aura balance</div>
               <div className="num mt-1 text-2xl font-semibold text-aura">
                 <IconSparkles size={22} className="inline -mt-1" /> {fmtAura(aura)}
               </div>
@@ -53,9 +53,9 @@ export function MarketPage() {
           ) : (
             <div className="space-y-2">
               <Button className="w-full py-3" onClick={() => openAuth('register')}>
-                Get 1,000,000 free aura
+                Sign up for 1,000,000 aura
               </Button>
-              <p className="text-center text-xs text-ink-400">Play money. No real value. Pure vibes.</p>
+              <p className="text-center text-xs text-ink-400">Aura has no cash value.</p>
             </div>
           )}
         </div>
@@ -64,7 +64,7 @@ export function MarketPage() {
       <StatsStrip stocks={stocks} />
 
       <section>
-        <SectionTitle>Trending memes</SectionTitle>
+        <SectionTitle>Biggest price swings</SectionTitle>
         <FeaturedCarousel stocks={stocks} />
       </section>
 

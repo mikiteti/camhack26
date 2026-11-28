@@ -1,11 +1,43 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
-import { seed } from '../src/seed.js';
+import { seed, SEED_STOCKS } from '../src/seed.js';
 import { createApp } from '../src/app.js';
 import { config } from '../src/config.js';
 
 const START = config.startingAura;
+
+test('seeding refreshes catalogue copy without changing existing market data', () => {
+  const db = openDb(':memory:');
+  try {
+    seed(db);
+    const { id } = db.prepare("SELECT id FROM stocks WHERE symbol = 'VIBE'").get();
+    db.prepare("UPDATE stocks SET description = 'Old copy', aura_reserve = 12345, share_reserve = 678 WHERE id = ?").run(id);
+    db.exec("INSERT INTO users (id, username, password_hash, aura) VALUES (1, 'copytest', 'unused', 321)");
+    db.prepare('INSERT INTO holdings (user_id, stock_id, shares, cost_basis) VALUES (1, ?, 5, 20)').run(id);
+    db.prepare(`
+      INSERT INTO trades (user_id, stock_id, side, shares, aura_amount, price_per_share, price_after)
+      VALUES (1, ?, 'buy', 5, 20, 4, 5)`).run(id);
+    db.prepare('INSERT INTO price_history (stock_id, price) VALUES (?, 5)').run(id);
+    db.exec(`
+      INSERT INTO stocks (symbol, name, description, starting_price, aura_reserve, share_reserve)
+      VALUES ('CUSTOM', 'Custom listing', 'Custom text', 1, 10, 10)`);
+    const marketState = () => [
+      db.prepare('SELECT id, symbol, name, starting_price, aura_reserve, share_reserve, created_at FROM stocks ORDER BY id').all(),
+      ...['users', 'holdings', 'trades', 'price_history'].map((table) => db.prepare(`SELECT * FROM ${table}`).all()),
+    ];
+    const before = marketState();
+
+    assert.equal(seed(db), 0);
+    assert.equal(seed(db), 0);
+    assert.deepEqual(marketState(), before);
+    assert.equal(db.prepare('SELECT description FROM stocks WHERE id = ?').get(id).description,
+      SEED_STOCKS.find((stock) => stock.symbol === 'VIBE').description);
+    assert.equal(db.prepare("SELECT description FROM stocks WHERE symbol = 'CUSTOM'").get().description, 'Custom text');
+  } finally {
+    db.close();
+  }
+});
 
 let server, base;
 

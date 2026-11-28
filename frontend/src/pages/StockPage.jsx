@@ -108,7 +108,7 @@ export function StockPage({ symbol }) {
                     <Change pct={rangeChange} className="text-sm" /> in {RANGES.find((r) => r.id === range).label}
                   </>
                 ) : (
-                  'No trades in this range yet'
+                  'No trades in this period'
                 )}
               </div>
               <div className="flex rounded-full bg-ink-800 p-0.5 ring-1 ring-ink-700">
@@ -137,10 +137,10 @@ export function StockPage({ symbol }) {
           {/* About */}
           {stock && (
             <Card className="p-5">
-              <h2 className="font-semibold">About ${symbol}</h2>
+              <h2 className="font-semibold">About {stock.name}</h2>
               <p className="mt-2 text-ink-300">{stock.description}</p>
               <dl className="mt-5 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
-                <Stat label="Listed at" value={fmtPrice(stock.startingPrice)} />
+                <Stat label="Listing price" value={fmtPrice(stock.startingPrice)} />
                 <Stat label="Aura in pool" value={fmtAura(stock.auraInPool)} />
                 <Stat label="Shares in pool" value={fmtShares(stock.sharesInPool)} />
                 <Stat label="Trade fee" value="1%" />

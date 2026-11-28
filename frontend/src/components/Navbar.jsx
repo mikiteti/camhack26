@@ -59,7 +59,7 @@ export function Navbar() {
                 {l.badge > 0 && (
                   <span
                     className="num absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-signal px-1 text-[10px] font-semibold text-white"
-                    title={`${l.badge} new from friends`}
+                    title={`Unread friend activity (${l.badge})`}
                   >
                     {l.badge > 9 ? '9+' : l.badge}
                   </span>

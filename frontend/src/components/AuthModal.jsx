@@ -73,12 +73,12 @@ export function AuthModal() {
           {isRegister ? <IconSparkles size={24} /> : <IconLogin size={24} />}
         </div>
         <h2 id="auth-title" className="mt-3 text-2xl font-semibold tracking-tight">
-          {isRegister ? 'Claim your aura' : 'Welcome back'}
+          {isRegister ? 'Create your account' : 'Log in'}
         </h2>
         <p className="mt-1.5 text-sm text-ink-300">
           {isRegister ? (
             <>
-              New traders start with <span className="font-medium text-aura">1,000,000 aura</span>. Spend it wisely. Or don't.
+              You’ll start with <span className="font-medium text-aura">1,000,000 aura</span>.
             </>
           ) : (
             'Log in to trade and see your portfolio.'
@@ -112,12 +112,12 @@ export function AuthModal() {
           {error && <ErrorNote>{error}</ErrorNote>}
 
           <Button type="submit" className="w-full py-3" disabled={busy}>
-            {busy ? 'One sec…' : isRegister ? 'Create account' : 'Log in'}
+            {busy ? (isRegister ? 'Creating account…' : 'Logging in…') : isRegister ? 'Create account' : 'Log in'}
           </Button>
         </form>
 
         <p className="mt-5 text-center text-sm text-ink-400">
-          {isRegister ? 'Already trading?' : 'New here?'}{' '}
+          {isRegister ? 'Already have an account?' : 'Need an account?'}{' '}
           <button
             onClick={() => openAuth(isRegister ? 'login' : 'register')}
             className="cursor-pointer font-medium text-ink-100 underline-offset-4 hover:underline"

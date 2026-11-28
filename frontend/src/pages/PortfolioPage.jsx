@@ -40,8 +40,8 @@ export function PortfolioPage() {
     return (
       <div className="mx-auto max-w-md px-4 py-24 text-center">
         <IconBriefcase size={64} stroke={1.5} className="mx-auto text-ink-400" />
-        <h1 className="mt-4 text-2xl font-semibold tracking-tight">Your bags live here</h1>
-        <p className="mt-2 text-ink-300">Log in to see your holdings, profit and what your friends are trading.</p>
+        <h1 className="mt-4 text-2xl font-semibold tracking-tight">Your portfolio</h1>
+        <p className="mt-2 text-ink-300">Log in to track your trades and see what your friends are buying and selling.</p>
         <div className="mt-6 flex justify-center gap-3">
           <Button onClick={() => openAuth('register')}>Sign up</Button>
           <Button variant="secondary" onClick={() => openAuth('login')}>
@@ -125,8 +125,8 @@ export function PortfolioPage() {
           ) : holdings.length === 0 ? (
             <Card className="px-6 py-16 text-center">
               <IconPackage size={44} stroke={1.5} className="mx-auto text-ink-400" />
-              <p className="mt-3 font-medium">No bags yet</p>
-              <p className="mt-1 text-sm text-ink-400">Buy your first meme and it'll show up here with live profit and loss.</p>
+              <p className="mt-3 font-medium">You don’t own any shares yet</p>
+              <p className="mt-1 text-sm text-ink-400">Explore the market to find a meme you’d like to buy.</p>
               <a href={href.market} className="mt-5 inline-block">
                 <Button>Browse the market</Button>
               </a>
@@ -179,7 +179,7 @@ export function PortfolioPage() {
                   <Skeleton className="h-10" />
                 </div>
               ) : trades.data.length === 0 ? (
-                <p className="px-5 py-8 text-center text-sm text-ink-400">Your trades will show up here.</p>
+                <p className="px-5 py-8 text-center text-sm text-ink-400">You haven’t bought or sold any shares yet.</p>
               ) : (
                 trades.data.map((t) => (
                   <div key={t.id} className="flex items-center gap-3 px-4 py-3">
@@ -263,7 +263,7 @@ function HoldingCard({ h, points }) {
       <div className="relative mt-4 grid grid-cols-3 gap-2 border-t border-ink-800 pt-3 text-xs">
         <Mini label="Avg cost" value={fmtPrice(h.avgCost)} />
         <Mini label="Price" value={fmtPrice(h.price)} />
-        <Mini label="Of bag" value={`${h.weight.toFixed(1)}%`} />
+        <Mini label="Share of holdings" value={`${h.weight.toFixed(1)}%`} />
       </div>
     </a>
   )

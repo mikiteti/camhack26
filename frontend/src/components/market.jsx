@@ -55,7 +55,7 @@ export function StatsStrip({ stocks }) {
       ),
     },
     {
-      label: 'Market mood',
+      label: 'Up and down over 24h',
       value: (
         <span className="num">
           <span className="inline-flex items-center text-up">{up}<IconCaretUpFilled size={14} /></span> <span className="text-ink-400">/</span>{' '}
@@ -210,8 +210,8 @@ export function Movers({ stocks }) {
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <MoversColumn stocks={stocks} icon={IconTrendingUp} title="Mooning" subtitle="Top gainers · 24h" list={gainers} tone="up" empty="Nothing's pumping. Be the catalyst." />
-      <MoversColumn stocks={stocks} icon={IconTrendingDown} title="Getting rugged" subtitle="Top losers · 24h" list={losers} tone="down" empty="No one's down bad. Yet." />
+      <MoversColumn stocks={stocks} icon={IconTrendingUp} title="Top gainers" subtitle="Past 24 hours" list={gainers} tone="up" empty="No meme prices rose in the past 24 hours." />
+      <MoversColumn stocks={stocks} icon={IconTrendingDown} title="Top losers" subtitle="Past 24 hours" list={losers} tone="down" empty="No meme prices fell in the past 24 hours." />
     </div>
   )
 }
@@ -231,7 +231,7 @@ const TABS = [
   { id: 'gainers', label: 'Top gainers' },
   { id: 'losers', label: 'Top losers' },
   { id: 'cheap', label: 'Cheapest' },
-  { id: 'hodl', label: 'Hodl list', icon: IconStarFilled },
+  { id: 'hodl', label: 'Watchlist', icon: IconStarFilled },
 ]
 
 // Price histories for just the given symbols (whatever is on screen), refreshed every 15 s.
@@ -258,7 +258,7 @@ function Row({ s, points, starred, onStar }) {
         <button
           onClick={() => onStar(s.symbol)}
           className={`grid cursor-pointer place-items-center transition ${starred ? 'text-accent' : 'text-ink-600 hover:text-ink-300'}`}
-          aria-label={starred ? `Remove ${s.symbol} from Hodl list` : `Add ${s.symbol} to Hodl list`}
+          aria-label={starred ? `Remove ${s.symbol} from watchlist` : `Add ${s.symbol} to watchlist`}
         >
           {starred ? <IconStarFilled size={18} /> : <IconStar size={18} />}
         </button>
@@ -400,8 +400,10 @@ export function MarketList({ stocks }) {
                 <td colSpan={6} className="px-5 py-10 text-center text-sm text-ink-400">
                   {q ? (
                     <>No memes match “{query.trim()}”.</>
+                  ) : tab === 'hodl' ? (
+                    <>Select the <IconStar size={14} className="inline -mt-0.5" /> next to a meme to add it to your watchlist.</>
                   ) : (
-                    <>Your Hodl list is empty. Tap <IconStar size={14} className="inline -mt-0.5" /> next to a meme to add it.</>
+                    <>No memes in this list.</>
                   )}
                 </td>
               </tr>
