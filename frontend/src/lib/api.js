@@ -36,8 +36,10 @@ export const api = {
   stocks: () => request('/stocks'),
   stock: (symbol) => request(`/stocks/${symbol}`),
   history: (symbol, range = '24h') => request(`/stocks/${symbol}/history?range=${range}`),
+  // Buys are priced by the aura you spend, sells by the shares you sell.
+  quoteBuy: (symbol, aura) => request(`/stocks/${symbol}/quote?side=buy&aura=${aura}`),
   quote: (symbol, side, shares) => request(`/stocks/${symbol}/quote?side=${side}&shares=${shares}`),
-  buy: (symbol, shares) => request(`/stocks/${symbol}/buy`, { method: 'POST', body: { shares } }),
+  buy: (symbol, aura) => request(`/stocks/${symbol}/buy`, { method: 'POST', body: { aura } }),
   sell: (symbol, shares) => request(`/stocks/${symbol}/sell`, { method: 'POST', body: { shares } }),
 
   // portfolio
@@ -94,12 +96,13 @@ export function cachedHistory(symbol, range = '24h', maxAgeMs = 10000) {
 }
 
 // Same constant-product maths as backend/src/amm.js, used only for the MAX button:
-// the most shares `budget` aura can buy right now, including the fee.
-export function maxAffordableShares(stock, budget, fee = 0.001) {
+// the most aura one buy can spend: your whole balance, or the cost of the per-trade limit
+// (stock.maxTradeShares), whichever is smaller. Rounded down to whole aura.
+export function maxBuyAura(stock, balance, fee = 0.001) {
   const A = stock.auraInPool
   const S = stock.sharesInPool
-  if (!A || !S || budget <= 0) return 0
-  const shares = S - (A * S) / (A + budget / (1 + fee))
-  // round down to 4 dp and leave a hair of room for rounding on the server
-  return Math.max(0, Math.floor(shares * 0.9999 * 10000) / 10000)
+  if (!A || !S || balance <= 0) return 0
+  const n = stock.maxTradeShares ?? S * 0.05
+  const capCost = ((A * S) / (S - n) - A) * (1 + fee) * 0.9999
+  return Math.max(0, Math.floor(Math.min(balance, capCost)))
 }

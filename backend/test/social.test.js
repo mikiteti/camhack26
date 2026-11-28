@@ -160,9 +160,7 @@ test('achievements unlock from real activity and are visible to friends only', a
   assert.ok(a.achievements.every((x) => !x.unlocked));
 
   // a big buy then a quick sell: first trade, whale, paper hands
-  const { price } = (await alice('GET', '/stocks/WIFI')).body.stock;
-  const shares = Math.ceil(120_000 / price); // comfortably over the 100,000 aura whale line
-  await alice('POST', '/stocks/WIFI/buy', { shares });
+  await alice('POST', '/stocks/WIFI/buy', { aura: 30_000 }); // comfortably over the 25,000 aura whale line
   await alice('POST', '/stocks/WIFI/sell', { shares: 100 });
 
   a = (await alice('GET', '/achievements')).body;

@@ -20,7 +20,8 @@ import { seed, SEED_STOCKS } from './seed.js';
 import { quoteBuy, quoteSell } from './amm.js';
 
 export const DEFAULTS = {
-  bots: 2000, // simulated traders, each starting with config.startingAura
+  bots: 2000, // simulated traders
+  botAura: 1_000_000, // what each bot started with: the early crowd got a bigger welcome bonus than players do now
   days: 30, // how far back the history goes
   trades: 150_000, // roughly how many trades to generate
   seed: 2026, // random seed: same seed + same stocks = same history
@@ -141,7 +142,8 @@ export function simulate(db, options = {}) {
   const opts = { ...DEFAULTS, ...options };
   const r = rng(opts.seed);
   const fee = config.tradeFee;
-  const startAura = config.startingAura;
+  const startAura = opts.botAura;
+  const maxShare = config.maxTradeShare;
 
   const end = opts.endTime ?? Date.now() - 60_000;
   const start = end - opts.days * DAY;
@@ -182,7 +184,8 @@ export function simulate(db, options = {}) {
       ou: 0,
       beta: r.uni(0.5, 1.5), // sensitivity to market-wide moves
       popularity: (0.2 + Math.pow(target / 50, 0.7)) * r.uni(0.5, 1.6),
-      depthWeight: Math.sqrt(Math.max(target, 10)) * r.uni(0.75, 1.3), // penny stocks still get some depth
+      // Pool depth: popular stocks get deeper pools, but only gently, so penny stocks aren't fragile.
+      depthWeight: Math.pow(Math.max(target, 10), 0.25) * r.uni(0.85, 1.2),
       events,
       buzz: 0, // how much attention events are bringing right now
       a: 0, // pool aura reserve
@@ -259,7 +262,7 @@ export function simulate(db, options = {}) {
   // ---- database writes
   const passwordHash = bcrypt.hashSync(crypto.randomBytes(24).toString('hex'), 10); // nobody knows it
   const insertBot = db.prepare(
-    'INSERT INTO users (username, password_hash, aura, is_bot, created_at) VALUES (?, ?, ?, 1, ?)',
+    'INSERT INTO users (username, password_hash, aura, starting_aura, is_bot, created_at) VALUES (?, ?, ?, ?, 1, ?)',
   );
   const insertTrade = db.prepare(`
     INSERT INTO trades (user_id, stock_id, side, shares, aura_amount, price_per_share, price_after, created_at)
@@ -268,7 +271,7 @@ export function simulate(db, options = {}) {
 
   db.prepare('DELETE FROM price_history').run();
   for (const st of stocks) insertPrice.run(st.id, st.startPrice, sqlTimeMs(start));
-  for (const b of bots) b.id = Number(insertBot.run(b.name, passwordHash, startAura, sqlTime(b.join)).lastInsertRowid);
+  for (const b of bots) b.id = Number(insertBot.run(b.name, passwordHash, startAura, startAura, sqlTime(b.join)).lastInsertRowid);
 
   // ---- the market
   let tradeCount = 0;
@@ -309,7 +312,7 @@ export function simulate(db, options = {}) {
     const spend = Math.min(auraBudget, b.cash);
     if (spend < 10) return;
     // shares that `spend` aura buys, fee included
-    const shares = floor4(st.s - (st.a * st.s) / (st.a + spend / (1 + fee)));
+    const shares = Math.min(floor4(st.s - (st.a * st.s) / (st.a + spend / (1 + fee))), floor4(st.s * maxShare));
     if (shares < 0.0001) return;
     const q = quoteBuy({ aura_reserve: st.a, share_reserve: st.s }, shares, fee);
     if (q.aura > b.cash) return;
@@ -329,6 +332,7 @@ export function simulate(db, options = {}) {
   const sell = (b, stIdx, st, shares, t) => {
     const h = b.holdings.get(stIdx);
     shares = shares >= h.shares * 0.98 ? h.shares : floor4(shares);
+    shares = Math.min(shares, floor4(st.s * maxShare)); // same per-trade limit as the API
     if (shares < 0.0001 || shares * (st.a / st.s) < 5) return; // nobody bothers selling crumbs
     const q = quoteSell({ aura_reserve: st.a, share_reserve: st.s }, shares, fee);
     b.cash += q.aura;
@@ -454,8 +458,8 @@ export function simulate(db, options = {}) {
   const ratios = stocks.map((st) => st.a / st.s / st.target).sort((p, q) => p - q);
   const impact = stocks
     .map((st) => {
-      const after = st.a + startAura / (1 + fee);
-      return (after * after) / (st.a * st.s) / (st.a / st.s) - 1; // price change from a 1M aura buy
+      const after = st.a + config.startingAura / (1 + fee);
+      return (after * after) / (st.a * st.s) / (st.a / st.s) - 1; // price change from a new player's all-in buy
     })
     .sort((p, q) => p - q);
   const mid = (arr) => arr[Math.floor(arr.length / 2)];
@@ -470,7 +474,7 @@ export function simulate(db, options = {}) {
     stocks: stocks.length,
     priceVsRating: { min: ratios[0], median: mid(ratios), max: ratios[ratios.length - 1] },
     within15pct: ratios.filter((x) => Math.abs(x - 1) <= 0.15).length,
-    oneMillionBuyMoves: { min: impact[0], median: mid(impact), max: impact[impact.length - 1] },
+    playerAllInMoves: { min: impact[0], median: mid(impact), max: impact[impact.length - 1] },
     botNetWorth: { min: netWorths[0], median: mid(netWorths), max: netWorths[netWorths.length - 1] },
     botAuraLeft: bots.reduce((s, b) => s + b.cash, 0) / (bots.length * startAura),
   };
@@ -485,20 +489,20 @@ export function resetMarket(db) {
     DELETE FROM holdings;
     DELETE FROM price_history;
     DELETE FROM users WHERE is_bot = 1;`);
-  db.prepare('UPDATE users SET aura = ?').run(config.startingAura);
+  db.prepare('UPDATE users SET aura = ?, starting_aura = ?').run(config.startingAura, config.startingAura);
 }
 
 // Checks that everything agrees: balances and holdings match the trade log, and each pool's
 // reserves match its listing plus every trade. Returns a list of problems (empty = all good).
-export function verifyMarket(db, startingAura = config.startingAura) {
+export function verifyMarket(db) {
   const problems = [];
   const close = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b));
 
   for (const u of db.prepare(`
-      SELECT u.id, u.username, u.aura,
+      SELECT u.id, u.username, u.aura, COALESCE(u.starting_aura, ${config.startingAura}) AS starting_aura,
         COALESCE(SUM(CASE WHEN t.side = 'sell' THEN t.aura_amount ELSE -t.aura_amount END), 0) AS flow
       FROM users u LEFT JOIN trades t ON t.user_id = u.id WHERE u.is_bot = 1 GROUP BY u.id`).all()) {
-    if (!close(u.aura, startingAura + u.flow)) problems.push(`${u.username}: aura ${u.aura} != ${startingAura + u.flow}`);
+    if (!close(u.aura, u.starting_aura + u.flow)) problems.push(`${u.username}: aura ${u.aura} != ${u.starting_aura + u.flow}`);
   }
 
   const held = new Map(
@@ -591,7 +595,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     `  price / aura rating: min ${summary.priceVsRating.min.toFixed(2)}, median ${summary.priceVsRating.median.toFixed(2)}, max ${summary.priceVsRating.max.toFixed(2)}; ${summary.within15pct} within 15%`,
   );
   console.log(
-    `  a 1M aura buy moves a price: min +${pct(summary.oneMillionBuyMoves.min)}, median +${pct(summary.oneMillionBuyMoves.median)}, max +${pct(summary.oneMillionBuyMoves.max)}`,
+    `  a new player going all-in (Â${config.startingAura.toLocaleString("en-GB")}) moves a price: min +${pct(summary.playerAllInMoves.min)}, median +${pct(summary.playerAllInMoves.median)}, max +${pct(summary.playerAllInMoves.max)}`,
   );
   console.log(
     `  bot net worth: min ${Math.round(summary.botNetWorth.min)}, median ${Math.round(summary.botNetWorth.median)}, max ${Math.round(summary.botNetWorth.max)}; ${pct(summary.botAuraLeft)} of bot aura unspent`,

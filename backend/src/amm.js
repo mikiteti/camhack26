@@ -49,6 +49,13 @@ export function quoteSell(stock, shares, fee = 0) {
 // What selling `shares` right now would actually pay out, after the fee and slippage.
 // Holdings are valued at this (not spot price x shares), so pumping a thin pool you own
 // most of doesn't show up as a paper gain you could never cash out.
+// Most shares `aura` can buy (fee included), rounded down to 4 decimal places.
+export function sharesForAura(stock, aura, fee = 0) {
+  const k = stock.aura_reserve * stock.share_reserve;
+  const shares = stock.share_reserve - k / (stock.aura_reserve + aura / (1 + fee));
+  return Math.floor(shares * 10_000 + 1e-7) / 10_000;
+}
+
 export function liquidationValue(stock, shares, fee = 0) {
   return shares > 0 ? quoteSell(stock, shares, fee).aura : 0;
 }

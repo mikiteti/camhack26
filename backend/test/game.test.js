@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { seed } from '../src/seed.js';
 import { createApp } from '../src/app.js';
+import { config } from '../src/config.js';
 import { levelFor, questIdsFor } from '../src/routes/game.js';
 import { ageForAlignment, memeAge } from '../src/memeAge.js';
 
@@ -82,8 +83,8 @@ test('daily reward: once a day, pays aura and XP, starts a streak', async () => 
   const api = await user('dailyer');
   const r = await api('POST', '/game/daily');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body.reward, { streak: 1, xp: 25, aura: 1000 });
-  assert.equal(r.body.aura, 1_001_000);
+  assert.deepEqual(r.body.reward, { streak: 1, xp: 25, aura: 250 });
+  assert.equal(r.body.aura, config.startingAura + 250);
   assert.equal((await api('POST', '/game/daily')).status, 409);
   const p = (await api('GET', '/game/profile')).body.profile;
   assert.equal(p.streak, 1);
@@ -131,8 +132,7 @@ test('Meme Age scale: 16 years when perfectly on trend, 100 at the opposite end'
 test('holding the biggest riser makes you 16, and age never changes the daily reward', async () => {
   const api = await user('trendy');
   // A big buy makes this stock the market's top riser; everything else is flat.
-  const { price } = (await api('GET', '/stocks/GRSS')).body.stock;
-  await api('POST', '/stocks/GRSS/buy', { shares: Math.ceil(200_000 / price) });
+  await api('POST', '/stocks/GRSS/buy', { aura: 50_000 });
   const { age } = (await api('GET', '/game/age')).body;
   assert.equal(age.holdings[0].symbol, 'GRSS');
   assert.equal(age.topRisers[0].symbol, 'GRSS');
@@ -140,7 +140,7 @@ test('holding the biggest riser makes you 16, and age never changes the daily re
   assert.equal(age.multiplier, undefined); // just for fun: no multiplier
 
   const r = await api('POST', '/game/daily');
-  assert.deepEqual(r.body.reward, { streak: 1, xp: 25, aura: 1000 });
+  assert.deepEqual(r.body.reward, { streak: 1, xp: 25, aura: 250 });
   assert.deepEqual((await api('GET', '/game/profile')).body.profile.age, { years: 16, alignment: 1 });
 });
 

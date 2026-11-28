@@ -22,8 +22,8 @@ export function authRoutes(db) {
     }
     const hash = bcrypt.hashSync(password, 10);
     const { lastInsertRowid } = db
-      .prepare('INSERT INTO users (username, password_hash, aura) VALUES (?, ?, ?)')
-      .run(username, hash, config.startingAura);
+      .prepare('INSERT INTO users (username, password_hash, aura, starting_aura) VALUES (?, ?, ?, ?)')
+      .run(username, hash, config.startingAura, config.startingAura);
     const userId = Number(lastInsertRowid);
     setSessionCookie(res, createSession(db, userId));
     res.status(201).json({ user: publicUser(db, userId) });
