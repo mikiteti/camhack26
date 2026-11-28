@@ -93,7 +93,7 @@ Symbols are case-insensitive (`wifi` = `WIFI`). There are 63 seeded stocks (Wifi
 Shows what a trade would cost (buy) or pay out (sell) right now, without doing it. `side` is `buy` or `sell`.
 ```json
 { "quote": { "symbol": "WIFI", "side": "buy", "shares": 10, "aura": 353.5,
-  "pricePerShare": 35.3504, "priceBefore": 35, "priceAfter": 35.0007, "fee": 0.01 } }
+  "pricePerShare": 35.3504, "priceBefore": 35, "priceAfter": 35.0007, "fee": 0.001 } }
 ```
 
 ## Trading 🔒
@@ -107,7 +107,7 @@ Body: `{ "shares": 10 }` (positive, up to 4 decimal places).
 Body: `{ "shares": 10 }` → same response shape. `400` if you don't own that many.
 
 ### How prices move
-Each stock is an automated market maker (constant product, `aura × shares = k`). `price = auraInPool / sharesInPool`. Buying takes shares out of the pool, so the price goes up; selling puts them back, so it goes down. Bigger trades get a worse average price (slippage). A 1% fee stays in the pool.
+Each stock is an automated market maker (constant product, `aura × shares = k`). `price = auraInPool / sharesInPool`. Buying takes shares out of the pool, so the price goes up; selling puts them back, so it goes down. Bigger trades get a worse average price (slippage). A 0.1% fee stays in the pool.
 
 ## Portfolio 🔒
 

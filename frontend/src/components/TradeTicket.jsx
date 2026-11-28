@@ -187,7 +187,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
           </span>
         </QuoteRow>
         <QuoteRow label="Fee">
-          <span className="num">{quote ? `${(quote.fee * 100).toFixed(0)}%` : '1%'}</span>
+          <span className="num">{quote ? `${+(quote.fee * 100).toFixed(2)}%` : '0.1%'}</span>
         </QuoteRow>
 
         {/* price impact meter */}

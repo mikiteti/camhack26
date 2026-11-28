@@ -12,8 +12,8 @@ export const config = {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
-  // AMM trading fee, as a fraction (0.01 = 1%). Fee stays in the pool, so it nudges price up.
-  tradeFee: Number(process.env.TRADE_FEE ?? 0.01),
+  // AMM trading fee, as a fraction (0.001 = 0.1%). Fee stays in the pool, so it nudges price up.
+  tradeFee: Number(process.env.TRADE_FEE ?? 0.001),
   // How many shares each new stock's pool starts with. Bigger = less price movement per trade.
   initialShareReserve: Number(process.env.INITIAL_SHARE_RESERVE) || 1_000_000,
 };

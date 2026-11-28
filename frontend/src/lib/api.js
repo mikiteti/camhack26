@@ -80,7 +80,7 @@ export function cachedHistory(symbol, range = '24h', maxAgeMs = 10000) {
 
 // Same constant-product maths as backend/src/amm.js, used only for the MAX button:
 // the most shares `budget` aura can buy right now, including the fee.
-export function maxAffordableShares(stock, budget, fee = 0.01) {
+export function maxAffordableShares(stock, budget, fee = 0.001) {
   const A = stock.auraInPool
   const S = stock.sharesInPool
   if (!A || !S || budget <= 0) return 0
