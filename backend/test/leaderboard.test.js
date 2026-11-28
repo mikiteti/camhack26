@@ -13,12 +13,12 @@ const ago = (db, days) => db.prepare(`SELECT datetime('now', ?) AS t`).get(`-${d
 function market() {
   const db = openDb(':memory:');
   seed(db);
-  const stock = db.prepare("SELECT * FROM stocks WHERE symbol = 'MEME'").get();
+  const stock = db.prepare("SELECT * FROM stocks WHERE symbol = 'ORNG'").get();
   const now = spotPrice(stock);
-  // MEME cost half today's price 3 days ago, and 80% of it a day and a half ago.
+  // ORNG cost half today's price 3 days ago, and 80% of it a day and a half ago.
   db.prepare('INSERT INTO price_history (stock_id, price, recorded_at) VALUES (?, ?, ?)').run(stock.id, now * 0.5, ago(db, 3));
   db.prepare('INSERT INTO price_history (stock_id, price, recorded_at) VALUES (?, ?, ?)').run(stock.id, now * 0.8, ago(db, 1.5));
-  // alice joined 10 days ago and bought 100 MEME 2 days ago at half price.
+  // alice joined 10 days ago and bought 100 ORNG 2 days ago at half price.
   const cost = 100 * now * 0.5;
   db.prepare("INSERT INTO users (id, username, password_hash, aura, created_at) VALUES (1, 'alice', 'x', ?, ?)").run(START - cost, ago(db, 10));
   db.prepare('INSERT INTO holdings (user_id, stock_id, shares, cost_basis, entry_basis) VALUES (1, ?, 100, ?, ?)').run(stock.id, cost, cost);
@@ -32,7 +32,7 @@ function market() {
 
 test('net worth changes undo recent trades and use past prices', () => {
   const { db, now, cost } = market();
-  const stock = db.prepare("SELECT * FROM stocks WHERE symbol = 'MEME'").get();
+  const stock = db.prepare("SELECT * FROM stocks WHERE symbol = 'ORNG'").get();
   const k = stock.aura_reserve * stock.share_reserve;
   const sell = (pool) => liquidationValue(pool, 100, config.tradeFee);
   const alice = leaderboardStats(db).find((u) => u.username === 'alice');
@@ -47,7 +47,7 @@ test('net worth changes undo recent trades and use past prices', () => {
   // 7 days ago she had only her starting aura.
   assert.ok(Math.abs(alice.change7d - (worth - START)) < 0.01, `7d ${alice.change7d}`);
   assert.equal(alice.trades, 1);
-  assert.equal(alice.bestPick.symbol, 'MEME');
+  assert.equal(alice.bestPick.symbol, 'ORNG');
   assert.ok(Math.abs(alice.bestPick.gainPct - ((sell(stock) - cost) / cost) * 100) < 0.01);
   const carol = leaderboardStats(db).find((u) => u.username === 'carol');
   assert.equal(carol.change24h, -10);
@@ -92,12 +92,12 @@ test('pumping a pool you own shows no paper gain', async () => {
   };
   try {
     await call('POST', '/auth/register', { username: 'pumper', password: 'secret123' });
-    const { stock } = await call('GET', '/stocks/MEME');
+    const { stock } = await call('GET', '/stocks/ORNG');
     // Spend 90% of the starting aura on one stock, which moves its price a lot.
     const A = stock.auraInPool;
     const S = stock.sharesInPool;
     const shares = Math.floor(S - (A * S) / (A + (START * 0.9) / (1 + config.tradeFee)));
-    const buy = await call('POST', '/stocks/MEME/buy', { shares });
+    const buy = await call('POST', '/stocks/ORNG/buy', { shares });
     assert.ok(buy.trade, JSON.stringify(buy));
     const p = await call('GET', '/portfolio');
     const h = p.holdings[0];
@@ -132,7 +132,7 @@ test('net worth history starts where the leaderboard change says and ends at net
     assert.equal(carol[0].value, carol.at(-1).value);
 
     const profile = (await get('/users/alice')).body;
-    assert.equal(profile.portfolio.holdings[0].symbol, 'MEME');
+    assert.equal(profile.portfolio.holdings[0].symbol, 'ORNG');
     assert.equal(profile.trades.length, 1);
     assert.equal(profile.stats.rank, 1);
     assert.equal(profile.stats.buys, 1);
@@ -165,9 +165,9 @@ test('topping up the leaderboard with new trades gives the same stats as a full 
           headers: { 'Content-Type': 'application/json', cookie },
           body: JSON.stringify({ shares }),
         });
-      await trade('buy', 'MEME', 500);
-      await trade('buy', 'VIBE', 300);
-      await trade('sell', 'MEME', 500); // sold out of MEME entirely
+      await trade('buy', 'ORNG', 500);
+      await trade('buy', 'CAPY', 300);
+      await trade('sell', 'ORNG', 500); // sold out of ORNG entirely
     }
     const strip = (rows) => rows.map(({ joinedAt, ...r }) => r).sort((a, b) => a.id - b.id);
     const topped = strip(leaderboardStats(db));

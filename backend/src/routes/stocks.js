@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { transaction } from '../db.js';
 import { config } from '../config.js';
 import { requireAuth } from '../auth.js';
+import { isRetired, retiredPlaceholders, retiredSymbols } from '../retiredStocks.js';
 import { quoteBuy, quoteSell, sharesForAura, spotPrice, round, AmmError } from '../amm.js';
 
 const RANGES = {
@@ -30,15 +31,17 @@ export function stockRoutes(db) {
     return stock;
   };
 
-  // List every stock with its current price and 24h change.
+  // List active stocks with their current price and 24h change.
   // Every open page polls this, so the answer is shared until a trade happens (a new price point)
   // or 5 s pass (so the 24h reference keeps sliding).
   const lastPricePoint = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM price_history');
+  const activeStocks = db.prepare(`
+    SELECT *, ${HELD} FROM stocks WHERE symbol NOT IN (${retiredPlaceholders}) ORDER BY symbol`);
   let listCache = null;
   r.get('/', (_req, res) => {
     const key = lastPricePoint.get().id;
     if (!listCache || listCache.key !== key || Date.now() - listCache.at > 5000) {
-      const stocks = db.prepare(`SELECT *, ${HELD} FROM stocks ORDER BY symbol`).all();
+      const stocks = activeStocks.all(...retiredSymbols);
       listCache = { key, at: Date.now(), body: JSON.stringify({ stocks: stocks.map((s) => publicStock(s, price24hAgo(s.id))) }) };
     }
     res.type('json').send(listCache.body);
@@ -87,6 +90,7 @@ export function stockRoutes(db) {
     if (!stock) return;
     const side = req.query.side;
     if (side !== 'buy' && side !== 'sell') return res.status(400).json({ error: 'side must be buy or sell' });
+    if (side === 'buy' && isRetired(stock.symbol)) return res.status(403).json({ error: 'This listing is closed to new purchases.' });
     const shares =
       side === 'buy' && req.query.aura != null ? sharesFromAura(stock, req.query.aura) : parseShares(req.query.shares);
     checkTradeSize(stock, shares);
@@ -97,6 +101,7 @@ export function stockRoutes(db) {
   r.post('/:symbol/buy', requireAuth, (req, res) => {
     const stock = findStock(req, res);
     if (!stock) return;
+    if (isRetired(stock.symbol)) return res.status(403).json({ error: 'This listing is closed to new purchases.' });
     const result = transaction(db, () => {
       const fresh = getStock.get(stock.symbol); // re-read inside the transaction
       // Buy either a number of shares, or as many shares as an aura amount pays for.
@@ -208,6 +213,7 @@ export function publicStock(s, referencePrice) {
     symbol: s.symbol,
     name: s.name,
     description: s.description,
+    delisted: isRetired(s.symbol),
     price: round(price),
     startingPrice: s.starting_price,
     change24h: round(price - ref),

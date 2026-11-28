@@ -49,7 +49,8 @@ function useDebounced(value, ms) {
 
 export function TradeTicket({ stock, owned = 0, onTraded }) {
   const { user, aura, openAuth, afterTrade } = useStore();
-  const [side, setSide] = useState("buy");
+  const [selectedSide, setSide] = useState("buy");
+  const side = stock.delisted ? "sell" : selectedSide;
   const [inputs, setInputs] = useState({ buy: "1000", sell: "10" }); // buy: aura to spend, sell: shares
   const input = inputs[side];
   const setInput = (v) => setInputs((x) => ({ ...x, [side]: v }));
@@ -127,24 +128,28 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
   return (
     <Card className="relative p-5">
       {/* side switch */}
-      <div className="grid grid-cols-2 rounded-full bg-ink-800 p-1 ring-1 ring-ink-700">
-        {["buy", "sell"].map((s) => (
-          <button
-            key={s}
-            onClick={() => setSide(s)}
-            title={s === "buy" ? "Buy shares" : "Sell shares"}
-            className={`cursor-pointer rounded-full py-2 text-sm font-semibold capitalize transition ${
-              side === s
-                ? s === "buy"
-                  ? "bg-up text-ink-950"
-                  : "bg-down text-white"
-                : "text-ink-400 hover:text-ink-100"
-            }`}
-          >
-            {s === "buy" ? "Pump" : "Dump"}
-          </button>
-        ))}
-      </div>
+      {stock.delisted ? (
+        <p className="text-sm text-ink-300">This stock has been delisted. You can still sell shares you own.</p>
+      ) : (
+        <div className="grid grid-cols-2 rounded-full bg-ink-800 p-1 ring-1 ring-ink-700">
+          {["buy", "sell"].map((s) => (
+            <button
+              key={s}
+              onClick={() => setSide(s)}
+              title={s === "buy" ? "Buy shares" : "Sell shares"}
+              className={`cursor-pointer rounded-full py-2 text-sm font-semibold capitalize transition ${
+                side === s
+                  ? s === "buy"
+                    ? "bg-up text-ink-950"
+                    : "bg-down text-white"
+                  : "text-ink-400 hover:text-ink-100"
+              }`}
+            >
+              {s === "buy" ? "Pump" : "Dump"}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* amount */}
       <label className="mt-5 block">

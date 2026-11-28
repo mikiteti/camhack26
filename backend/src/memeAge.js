@@ -10,6 +10,7 @@
 
 import { config } from './config.js';
 import { liquidationValue } from './amm.js';
+import { retiredPlaceholders, retiredSymbols } from './retiredStocks.js';
 
 export const MIN_AGE = 16;
 export const MAX_AGE = 100;
@@ -36,7 +37,9 @@ export function marketTrend(db) {
 
 // 24h change % for every stock, then its percentile among all stocks.
 function computeTrend(db) {
-  const stocks = db.prepare('SELECT id, symbol, name, aura_reserve, share_reserve FROM stocks').all();
+  const stocks = db.prepare(`
+    SELECT id, symbol, name, aura_reserve, share_reserve FROM stocks WHERE symbol NOT IN (${retiredPlaceholders})
+  `).all(...retiredSymbols);
   const dayAgo = db.prepare(`SELECT price FROM price_history WHERE stock_id = ? AND recorded_at <= datetime('now', '-1 days')
     ORDER BY recorded_at DESC LIMIT 1`);
   const first = db.prepare('SELECT price FROM price_history WHERE stock_id = ? ORDER BY recorded_at ASC LIMIT 1');

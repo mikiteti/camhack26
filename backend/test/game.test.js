@@ -93,7 +93,7 @@ test('daily reward: once a day, pays aura and XP, starts a streak', async () => 
 
 test('XP comes from trades too, and quests can be claimed once when done', async () => {
   const api = await user('quester');
-  await api('POST', '/stocks/WIFI/buy', { shares: 1 });
+  await api('POST', '/stocks/OHIO/buy', { shares: 1 });
   assert.equal((await api('GET', '/game/profile')).body.profile.xp, 10);
 
   let quests = (await api('GET', '/game/quests')).body.quests;

@@ -85,14 +85,14 @@ test('requesting someone who already asked you accepts it; declining deletes', a
 });
 
 test("friends see each other's trades and can react once each", async () => {
-  const buy = await bob('POST', '/stocks/WIFI/buy', { shares: 10 });
+  const buy = await bob('POST', '/stocks/OHIO/buy', { shares: 10 });
   assert.equal(buy.status, 200);
 
   const feed = await alice('GET', '/friends/feed');
   assert.equal(feed.body.feed.length, 1);
   const item = feed.body.feed[0];
   assert.equal(item.user.username, 'bob');
-  assert.equal(item.symbol, 'WIFI');
+  assert.equal(item.symbol, 'OHIO');
   bobTradeId = item.id;
 
   // Carol isn't Bob's friend: no feed, no reacting.
@@ -115,7 +115,7 @@ test('messages between friends only, with an inbox and unread count', async () =
 
   const sent = await alice('POST', '/messages', { to: 'bob', body: 'Diamond hands!', tradeId: bobTradeId });
   assert.equal(sent.status, 201);
-  assert.equal(sent.body.message.trade.symbol, 'WIFI');
+  assert.equal(sent.body.message.trade.symbol, 'OHIO');
 
   const inbox = await bob('GET', '/social/inbox');
   assert.equal(inbox.body.unread, 2); // the reaction + the message
@@ -160,8 +160,8 @@ test('achievements unlock from real activity and are visible to friends only', a
   assert.ok(a.achievements.every((x) => !x.unlocked));
 
   // a big buy then a quick sell: first trade, whale, paper hands
-  await alice('POST', '/stocks/WIFI/buy', { aura: 30_000 }); // comfortably over the 25,000 aura whale line
-  await alice('POST', '/stocks/WIFI/sell', { shares: 100 });
+  await alice('POST', '/stocks/OHIO/buy', { aura: 30_000 }); // comfortably over the 25,000 aura whale line
+  await alice('POST', '/stocks/OHIO/sell', { shares: 100 });
 
   a = (await alice('GET', '/achievements')).body;
   const on = Object.fromEntries(a.achievements.map((x) => [x.id, x.unlocked]));
@@ -185,7 +185,7 @@ test('chat: conversation list, timeline with reactions, and per-conversation rea
   await cy('POST', '/friends/requests', { username: 'chat_ann' }); // accepts
 
   // ben trades, ann reacts and messages; ben replies
-  await ben('POST', '/stocks/WIFI/buy', { shares: 3 });
+  await ben('POST', '/stocks/OHIO/buy', { shares: 3 });
   const tradeId = (await ann('GET', '/friends/feed')).body.feed.find((t) => t.user.username === 'chat_ben').id;
   await ann('POST', `/trades/${tradeId}/reactions`, { reaction: 'fire' });
   await ann('POST', '/messages', { to: 'chat_ben', body: 'nice pick', tradeId });
@@ -204,8 +204,8 @@ test('chat: conversation list, timeline with reactions, and per-conversation rea
   const thread = (await ben('GET', '/messages/thread?with=chat_ann')).body;
   assert.equal(thread.friend, true);
   assert.deepEqual(thread.items.map((i) => [i.type, i.mine]), [['reaction', false], ['message', false], ['message', true]]);
-  assert.equal(thread.items[0].trade.symbol, 'WIFI');
-  assert.equal(thread.items[1].trade.symbol, 'WIFI');
+  assert.equal(thread.items[0].trade.symbol, 'OHIO');
+  assert.equal(thread.items[1].trade.symbol, 'OHIO');
 
   // reading the conversation clears its unread count (reaction + message for ben)
   assert.equal((await ben('GET', '/messages/threads')).body.threads.find((t) => t.user.username === 'chat_ann').unread, 2);
