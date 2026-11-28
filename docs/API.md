@@ -30,7 +30,7 @@ Errors always look like `{ "error": "human readable message" }`.
 | POST | `/stocks/:symbol/sell` | 🔒 | Sell shares |
 | GET | `/portfolio` | 🔒 | Your aura, holdings, profit and net worth |
 | GET | `/trades` | 🔒 | Your recent trades |
-| GET | `/leaderboard` | | Top 50 users by net worth |
+| GET | `/leaderboard` | | Traders ranked by net worth, 24h/7d gain, return, trades, volume or best pick |
 | GET | `/friends` | 🔒 | Your friends and pending requests |
 | POST | `/friends/requests` | 🔒 | Send a friend request by username |
 | POST | `/friends/requests/:id/accept` | 🔒 | Accept a request sent to you |
@@ -181,8 +181,32 @@ Marks every reaction and message in your inbox as read. → `{ "ok": true }`
 ## Public
 
 ### `GET /leaderboard`
+Every trader ranked by one metric. Stats are recomputed at most every 10 s.
+
+| Query | Default | |
+|---|---|---|
+| `sort` | `netWorth` | `netWorth`, `change24h`, `change7d`, `returnPct`, `trades`, `volume`, `bestPick` |
+| `order` | `desc` | `asc` or `desc` |
+| `bots` | `0` | `1` includes the simulated traders |
+| `limit` / `offset` | `50` / `0` | limit is at most 200 |
+
+`change24h` / `change7d` compare net worth now with net worth then: trades since then are undone and
+shares are valued at each stock's price at that time. Anyone who joined since counts from the starting aura.
+`bestPick` is the open position (bought for at least 1,000 aura) with the biggest % gain since it was bought.
+`me` is your own row when logged in (also marked `isMe` in the list), even if it isn't on this page.
 ```json
-{ "leaderboard": [ { "rank": 1, "username": "doge", "aura": 999646.5, "netWorth": 999996.51 } ] }
+{
+  "sort": "change24h", "order": "desc", "bots": false, "total": 2,
+  "leaderboard": [ {
+    "rank": 1, "username": "miki", "isBot": false, "isMe": true,
+    "aura": 655673.8, "holdingsValue": 347429.68, "netWorth": 1003103.48,
+    "change24h": 3103.48, "change24hPct": 0.31, "change7d": 3103.48, "change7dPct": 0.31,
+    "returnPct": 0.31, "trades": 2, "volume": 344326.2, "positions": 2,
+    "bestPick": { "symbol": "MEME", "gainPct": 2.02, "profit": 2911.4 },
+    "joinedAt": "2026-11-28 14:58:02"
+  } ],
+  "me": { "rank": 1, "username": "miki", "...": "same fields" }
+}
 ```
 
 ### `GET /health`
