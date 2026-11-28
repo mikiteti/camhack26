@@ -140,7 +140,9 @@ export function FeaturedCarousel({ stocks }) {
     )
   }
   return (
-    <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 [scrollbar-width:none]">
+    // Full-bleed scroller: it reaches both edges of the window, while --inset lines the first card
+    // up with the page content. pt-2/-mt-2 leaves room so the hover lift isn't clipped.
+    <div className="-mt-2 mx-[calc(-1*var(--inset))] flex snap-x gap-3 overflow-x-auto px-[var(--inset)] pb-2 pt-2 [--inset:1rem] [scroll-padding-inline:var(--inset)] [scrollbar-width:none] sm:[--inset:max(1.5rem,calc((100vw_-_72rem)/2_+_1.5rem))]">
       {featured.map((s) => {
         const look = memeLook(s.symbol)
         return (
