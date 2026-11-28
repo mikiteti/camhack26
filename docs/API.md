@@ -61,9 +61,9 @@ Symbols are case-insensitive (`wifi` = `WIFI`). There are 63 seeded stocks (Wifi
 { "stocks": [ {
   "id": 1, "symbol": "WIFI", "name": "Wifi Reliability",
   "description": "Tracks whether the wifi works when you actually need it.",
-  "price": 12.5, "startingPrice": 12.5,
+  "price": 35, "startingPrice": 35,
   "change24h": 0, "changePercent24h": 0,
-  "sharesInPool": 10000, "auraInPool": 125000
+  "sharesInPool": 1000000, "auraInPool": 35000000
 } ] }
 ```
 
@@ -74,21 +74,21 @@ Symbols are case-insensitive (`wifi` = `WIFI`). There are 63 seeded stocks (Wifi
 `range` is one of `1h`, `24h` (default), `7d`, `30d`, `all`. A point is recorded when the stock is listed and after every trade.
 ```json
 { "symbol": "WIFI", "range": "24h",
-  "points": [ { "price": 12.5, "time": "2026-11-28T12:00:00.000Z" }, ... ] }
+  "points": [ { "price": 35, "time": "2026-11-28T12:00:00.000Z" }, ... ] }
 ```
 
 ### `GET /stocks/:symbol/quote?side=buy&shares=10`
 Shows what a trade would cost (buy) or pay out (sell) right now, without doing it. `side` is `buy` or `sell`.
 ```json
-{ "quote": { "symbol": "WIFI", "side": "buy", "shares": 10, "aura": 126.38,
-  "pricePerShare": 12.6376, "priceBefore": 12.5, "priceAfter": 12.5252, "fee": 0.01 } }
+{ "quote": { "symbol": "WIFI", "side": "buy", "shares": 10, "aura": 353.5,
+  "pricePerShare": 35.3504, "priceBefore": 35, "priceAfter": 35.0007, "fee": 0.01 } }
 ```
 
 ## Trading 🔒
 
 ### `POST /stocks/:symbol/buy`
 Body: `{ "shares": 10 }` (positive, up to 4 decimal places).
-→ `{ "trade": { ...same shape as a quote }, "aura": 9873.62 }` (`aura` is your new balance).
+→ `{ "trade": { ...same shape as a quote }, "aura": 9646.5 }` (`aura` is your new balance).
 `400` if you can't afford it.
 
 ### `POST /stocks/:symbol/sell`
@@ -101,16 +101,16 @@ Each stock is an automated market maker (constant product, `aura × shares = k`)
 
 ### `GET /portfolio`
 ```json
-{ "aura": 9873.62, "holdingsValue": 125.25, "netWorth": 9998.87,
+{ "aura": 9646.5, "holdingsValue": 350.01, "netWorth": 9996.51,
   "holdings": [ { "symbol": "WIFI", "name": "Wifi Reliability", "shares": 10,
-    "price": 12.5252, "value": 125.25, "avgCost": 12.6376, "profit": -1.13 } ] }
+    "price": 35.0007, "value": 350.01, "avgCost": 35.3504, "profit": -3.49 } ] }
 ```
 
 ### `GET /trades?limit=50`
 Your most recent trades, newest first (`limit` 1–200).
 ```json
 { "trades": [ { "id": 1, "symbol": "WIFI", "side": "buy", "shares": 10,
-  "aura_amount": 126.38, "price_per_share": 12.6376, "price_after": 12.5252,
+  "aura_amount": 353.5, "price_per_share": 35.3504, "price_after": 35.0007,
   "created_at": "2026-11-28 12:00:00" } ] }
 ```
 
@@ -118,7 +118,7 @@ Your most recent trades, newest first (`limit` 1–200).
 
 ### `GET /leaderboard`
 ```json
-{ "leaderboard": [ { "rank": 1, "username": "doge", "aura": 9873.62, "netWorth": 9998.87 } ] }
+{ "leaderboard": [ { "rank": 1, "username": "doge", "aura": 9646.5, "netWorth": 9996.51 } ] }
 ```
 
 ### `GET /health`

@@ -22,7 +22,7 @@ The database file lives in `backend/data/` locally and in dev compose, or in the
 ## How prices work (AMM)
 
 Each stock is a constant-product pool: `aura_reserve × share_reserve = k`, and `price = aura_reserve / share_reserve`.
-A stock is listed with 10,000 shares in its pool and `starting_price × 10,000` aura. Buying takes shares out and puts aura in, so the price rises; selling does the reverse. Bigger trades get worse average prices. A 1% fee stays in the pool. Every trade writes a row to `price_history`, ready for graphs.
+A stock is listed with 1,000,000 shares in its pool and `starting_price × 1,000,000` aura. Each seeded stock's starting price is its aura rating from 1 to 100 (see `src/seed.js`). Buying takes shares out and puts aura in, so the price rises; selling does the reverse. Bigger trades get worse average prices. A 1% fee stays in the pool. Every trade writes a row to `price_history`, ready for graphs.
 
 ## Tables
 
