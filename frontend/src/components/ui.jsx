@@ -84,7 +84,11 @@ export function MemeIcon({ symbol, ...props }) {
   const photo = memePhoto(symbol)
   if (photo) {
     const { size = 16, className } = props
-    return <img src={photo} alt="" width={size} height={size} className={`aspect-square shrink-0 rounded object-cover ${className ?? ''}`} loading="lazy" decoding="async" />
+    return (
+      <span className={`grid shrink-0 overflow-hidden rounded ${className ?? ''}`} style={{ width: size, height: size }} aria-hidden>
+        <MemeThumbnail src={photo} symbol={symbol} />
+      </span>
+    )
   }
   const artwork = memeArtwork(symbol)
   if (artwork) {
@@ -123,7 +127,7 @@ export function MemeAvatar({ symbol, size = 'md', round = false }) {
       aria-hidden
     >
       {photo ? (
-        <img src={photo} alt="" loading="lazy" decoding="async" className="size-full object-cover" style={photoFocus[symbol]} />
+        <MemeThumbnail src={photo} symbol={symbol} />
       ) : artwork ? (
         <span className={`relative grid place-items-center ${round ? 'size-4/5' : 'size-full'} ${symbol === '67' ? 'grid-cols-2 gap-0.5 px-1' : ''}`}>
           <img
@@ -151,11 +155,20 @@ export function MemeAvatar({ symbol, size = 'md', round = false }) {
 }
 
 const photoFocus = {
+  BUGGN: { objectPosition: '30% center' },
   CLAV: { objectPosition: '20% center' },
+  FISH: { transform: 'scale(3)', transformOrigin: '82% 69%' },
   GAVIN: { objectPosition: 'center 25%' },
+  GMORT: { transform: 'scale(1.9)', transformOrigin: 'center top' },
   LOCK: { objectPosition: '20% center' },
+  MOG: { objectPosition: 'center 22%' },
   MUST: { objectPosition: 'center 80%' },
+  NPC: { objectPosition: 'right center' },
   RWOJ: { objectPosition: 'center 85%' },
+}
+
+function MemeThumbnail({ src, symbol }) {
+  return <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover" style={photoFocus[symbol]} />
 }
 
 export function Aura({ value, className = '' }) {
