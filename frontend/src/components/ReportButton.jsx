@@ -86,11 +86,6 @@ export function ReportButton({ stock, onDelisted }) {
             </button>
           ))}
           {error && <p className="px-2 pt-1 text-xs text-down">{error}</p>}
-          {status.data && (
-            <p className="px-2 pt-2 text-[11px] text-ink-400">
-              {status.data.reports} of {status.data.needed} reports needed to remove it
-            </p>
-          )}
         </div>
       )}
     </div>

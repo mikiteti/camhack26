@@ -3,11 +3,13 @@
 // The rule (also in docs/API.md "Reports and delisting"):
 //   A report counts when it comes from a real player (not a bot, not the meme's creator) who has
 //   made at least one trade on the exchange. Fresh throwaway accounts can't brigade for free.
-//   The meme's audience is every real player, other than the creator, who holds it now or has
-//   traded it in the last 24 hours.
-//   It is removed once counted reports >= max(DELIST_MIN_REPORTS, DELIST_REPORT_SHARE x audience),
-//   so 5 reports by default, or a quarter of the audience for a popular meme. A handful of people
-//   can't take down something hundreds of people trade, and nobody can take down anything alone.
+//   The bar scales with how many players there are for each meme on the market:
+//     daily players  = real players who traded anything in the last 24 hours
+//     listed memes   = stocks open for trading (not retired, not removed)
+//     reports needed = max(DELIST_MIN_REPORTS, ceil(DELIST_REPORT_FACTOR x daily players / listed memes))
+//   With the defaults (5 and 3): 300 daily players and 100 memes need 9 reports; a quiet day still
+//   needs 5, so one or two people can never take a meme down. The bar is the same for every meme
+//   at a given moment. Neither the count nor the bar is shown to players.
 //
 // Removal pays every holder (bots included) in aura and closes the pool:
 //   The pool has A aura and S shares, and holders own H shares between them. If every holder sold
@@ -17,6 +19,7 @@
 //   and the pool keeps k = A x S, exactly as if the sells had happened.
 import { config } from './config.js';
 import { round } from './amm.js';
+import { retiredPlaceholders, retiredSymbols } from './retiredStocks.js';
 
 export const REPORT_REASONS = {
   indecent: 'Indecent',
@@ -25,6 +28,18 @@ export const REPORT_REASONS = {
   not_meme: 'Not a meme',
 };
 
+export function reportsNeeded(db) {
+  const { players } = db
+    .prepare(`
+      SELECT COUNT(DISTINCT t.user_id) AS players FROM trades t JOIN users u ON u.id = t.user_id
+      WHERE u.is_bot = 0 AND t.created_at > datetime('now', '-1 days')`)
+    .get();
+  const { memes } = db
+    .prepare(`SELECT COUNT(*) AS memes FROM stocks WHERE status = 'active' AND symbol NOT IN (${retiredPlaceholders})`)
+    .get(...retiredSymbols);
+  return Math.max(config.delistMinReports, Math.ceil((config.delistReportFactor * players) / Math.max(1, memes)));
+}
+
 export function reportStatus(db, stock) {
   const { counted } = db
     .prepare(`
@@ -32,19 +47,12 @@ export function reportStatus(db, stock) {
       WHERE r.stock_id = ? AND u.is_bot = 0 AND u.id IS NOT ?
         AND EXISTS (SELECT 1 FROM trades t WHERE t.user_id = u.id)`)
     .get(stock.id, stock.creator_id);
-  const { audience } = db
-    .prepare(`
-      SELECT COUNT(*) AS audience FROM users u
-      WHERE u.is_bot = 0 AND u.id IS NOT ? AND (
-        EXISTS (SELECT 1 FROM holdings h WHERE h.user_id = u.id AND h.stock_id = ? AND h.shares > 0)
-        OR EXISTS (SELECT 1 FROM trades t WHERE t.user_id = u.id AND t.stock_id = ? AND t.created_at > datetime('now', '-1 days')))`)
-    .get(stock.creator_id, stock.id, stock.id);
-  const needed = Math.max(config.delistMinReports, Math.ceil(config.delistReportShare * audience));
+  const needed = reportsNeeded(db);
   const byReason = Object.fromEntries(Object.keys(REPORT_REASONS).map((r) => [r, 0]));
   for (const row of db.prepare('SELECT reason, COUNT(*) AS n FROM stock_reports WHERE stock_id = ? GROUP BY reason').all(stock.id)) {
     byReason[row.reason] = row.n;
   }
-  return { reports: counted, needed, audience, byReason };
+  return { reports: counted, needed, byReason };
 }
 
 // Removes the stock and refunds every holder. Call inside a transaction.

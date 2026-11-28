@@ -120,7 +120,7 @@ left out of `GET /stocks`.
 
 ### `GET /stocks/:symbol`
 → `{ "stock": { ...same shape as above } }`. `404` if the symbol doesn't exist. A removed meme also has
-`delisting: { reason, reports, holders, shares, auraRefunded, at }`.
+`delisting: { reason, holders, shares, auraRefunded, at }`.
 
 ### `GET /stocks/:symbol/history?range=24h`
 `range` is one of `1h`, `24h` (default), `7d`, `30d`, `all`. A point is recorded when the stock is listed and after every trade.
@@ -204,10 +204,13 @@ meme; reporting again changes the reason. The creator and bots can't report.
 **The rule** (`backend/src/delist.js`):
 - A report **counts** when it's from a real player (not a bot, not the creator) who has made at least one
   trade on the exchange, so brand-new throwaway accounts can't brigade.
-- The meme's **audience** is every real player other than the creator who holds it now or traded it in the
-  last 24 hours.
-- The meme is **removed** once counted reports ≥ max(5, ¼ × audience) (`DELIST_MIN_REPORTS`,
-  `DELIST_REPORT_SHARE`). Five people can take down a meme nobody trades, but a meme 100 players trade needs 25.
+- The bar scales with how many players there are per meme on the market:
+  `reports needed = max(5, ceil(3 × daily players / listed memes))`, where daily players are real players who
+  traded anything in the last 24 hours and listed memes are stocks open for trading (not retired or removed).
+  Set with `DELIST_MIN_REPORTS` and `DELIST_REPORT_FACTOR`. With 300 daily players and 100 memes that's 9
+  reports; a quiet day still needs 5. The bar is the same for every meme at a given moment.
+- Report counts and the bar are private: the API never returns them and the site never shows them, so nobody
+  can see how close a meme is to removal.
 
 **Refunds:** every holder, bots included, is paid in aura straight away. With A aura and S shares in the
 pool and H shares held in total, the AMM would pay A × H / (S + H) if every holder sold, in whatever order.
@@ -216,11 +219,10 @@ sell at that price, so balances, trade history, charts and the leaderboard stay 
 keeps the same k. The removal is recorded in the `delistings` table.
 
 ### `GET /stocks/:symbol/reports`
-→ `{ reasons: { indecent: "Indecent", … }, reports, needed, byReason: { indecent: 0, … }, mine }`.
-`reports` counts only reports that count towards removal; `byReason` counts every report.
+→ `{ reasons: { indecent: "Indecent", … }, mine }`. `mine` is your own report's reason, or `null`.
 
 ### `POST /stocks/:symbol/reports` 🔒
-Body: `{ "reason": "mean" }` → `201 { mine, reports, needed, byReason, delisted, delisting, aura }`.
+Body: `{ "reason": "mean" }` → `201 { mine, delisted, delisting, aura }`.
 `delisting` is `{ holders, shares, auraRefunded, pricePerShare }` when this report removed the meme.
 `410` if it's already removed.
 
