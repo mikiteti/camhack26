@@ -4,8 +4,6 @@
 services:
   backend:
     build: ./backend
-    ports:
-      - "3000:3000"
     environment:
       # Only needed if a frontend on another origin calls the API directly;
       # the bundled frontend goes through nginx on the same origin.
