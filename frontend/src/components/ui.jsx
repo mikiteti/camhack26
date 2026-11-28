@@ -125,3 +125,33 @@ export function ErrorNote({ children }) {
     <div className="rounded-xl bg-down/10 px-4 py-3 text-sm text-down ring-1 ring-down/25">{children}</div>
   )
 }
+
+// Trader rank title (see lib/fun.js rankFor), e.g. "Diamond Hands".
+export function RankBadge({ rank, size = 'sm' }) {
+  if (!rank) return null
+  return (
+    <MemeTag icon={rank.Icon} size={size} title={rank.blurb}>
+      {rank.title}
+    </MemeTag>
+  )
+}
+
+// Yellow → violet pill for any funny label.
+export function MemeTag({ icon: Icon, size = 'sm', title, children }) {
+  return (
+    <span
+      title={title}
+      className={`meme-tag inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-medium ${
+        size === 'xs' ? 'px-1.5 py-px text-[10px]' : 'px-2 py-0.5 text-xs'
+      }`}
+    >
+      {Icon && <Icon size={size === 'xs' ? 11 : 13} className="text-meme-yellow" />}
+      <span className="meme-text">{children}</span>
+    </span>
+  )
+}
+
+// A meme one-liner under a real number.
+export function Quip({ children, className = '' }) {
+  return <span className={`meme-text text-xs italic ${className}`}>{children}</span>
+}

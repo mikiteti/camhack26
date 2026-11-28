@@ -2,9 +2,12 @@
 // /messages, /social/inbox). Lives in the portfolio page's side column.
 import {
   IconArrowBackUp,
+  IconChevronDown,
+  IconCrown,
   IconCheck,
   IconMessageCircle,
   IconSend,
+  IconTrophy,
   IconUserMinus,
   IconUserPlus,
   IconUsers,
@@ -15,8 +18,11 @@ import { api } from '../lib/api.js'
 import { fmtAura, fmtShares, timeAgo } from '../lib/format.js'
 import { href, usePoll } from '../lib/hooks.js'
 import { MAX_MESSAGE, QUICK_MESSAGES, REACTIONS, reactionById } from '../lib/social.js'
+import { boardTitles, rankFor, roastsAndToasts } from '../lib/fun.js'
+import { AchievementGrid } from './Achievements.jsx'
 import { useStore } from '../lib/store.jsx'
-import { Card, ErrorNote, MemeAvatar, Skeleton } from './ui.jsx'
+import { Card, Change, ErrorNote, MemeAvatar, MemeTag, RankBadge, Skeleton } from './ui.jsx'
+import { fmtCompact } from '../lib/format.js'
 
 // ---------- small pieces ----------
 
@@ -49,7 +55,7 @@ function TradeLine({ side, shares, symbol }) {
 }
 
 // Quick-message chips plus a short free-text box.
-function QuickMessage({ to, tradeId, onDone }) {
+function QuickMessage({ to, tradeId, trade, onDone }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -82,6 +88,7 @@ function QuickMessage({ to, tradeId, onDone }) {
 
   return (
     <div className="mt-3 animate-pop-in space-y-2 rounded-xl bg-ink-950/50 p-3 ring-1 ring-ink-700">
+      {trade && <RoastToast trade={trade} busy={busy} onPick={send} />}
       <div className="flex flex-wrap gap-1.5">
         {QUICK_MESSAGES.map((m) => (
           <button
@@ -122,9 +129,36 @@ function QuickMessage({ to, tradeId, onDone }) {
   )
 }
 
+
+// Generated one-tap replies about a specific trade: two toasts (nice) and two roasts (not nice).
+function RoastToast({ trade, busy, onPick }) {
+  const { toasts, roasts } = roastsAndToasts(trade)
+  const row = (label, list, cls) => (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className={`w-12 shrink-0 font-mono text-[10px] uppercase tracking-wider ${cls}`}>{label}</span>
+      {list.map((m) => (
+        <button
+          key={m}
+          disabled={busy}
+          onClick={() => onPick(m)}
+          className="cursor-pointer rounded-full bg-meme-violet/10 px-2.5 py-1 text-left text-xs ring-1 ring-meme-violet/35 transition hover:bg-meme-violet/25 disabled:opacity-50"
+        >
+          <span className="meme-text">{m}</span>
+        </button>
+      ))}
+    </div>
+  )
+  return (
+    <div className="space-y-1.5 border-b border-ink-800 pb-2">
+      {row('Toast', toasts, 'text-meme-yellow')}
+      {row('Roast', roasts, 'text-meme-violet')}
+    </div>
+  )
+}
+
 // ---------- feed: friends' trades ----------
 
-function FeedItem({ item: initial }) {
+function FeedItem({ item: initial, rank }) {
   const [item, setItem] = useState(initial)
   const [composing, setComposing] = useState(false)
   const [error, setError] = useState(null)
@@ -158,6 +192,11 @@ function FeedItem({ item: initial }) {
             <span className="font-medium text-ink-100">@{item.user.username}</span>{' '}
             <TradeLine side={item.side} shares={item.shares} symbol={item.symbol} />
           </p>
+          {rank && (
+            <div className="mt-1">
+              <RankBadge rank={rank} size="xs" />
+            </div>
+          )}
           <p className="num mt-0.5 text-xs text-ink-400">
             {fmtAura(item.auraAmount)} aura · {timeAgo(item.createdAt)}
           </p>
@@ -201,14 +240,14 @@ function FeedItem({ item: initial }) {
       {error && <p className="mt-1 pl-12 text-xs text-down">{error}</p>}
       {composing && (
         <div className="pl-12">
-          <QuickMessage to={item.user.username} tradeId={item.id} onDone={() => setComposing(false)} />
+          <QuickMessage to={item.user.username} tradeId={item.id} trade={item} onDone={() => setComposing(false)} />
         </div>
       )}
     </li>
   )
 }
 
-function FeedTab({ feed, hasFriends, goToFriends }) {
+function FeedTab({ feed, hasFriends, goToFriends, ranks }) {
   if (!feed) return <ListSkeleton />
   if (!hasFriends) {
     return (
@@ -226,7 +265,7 @@ function FeedTab({ feed, hasFriends, goToFriends }) {
   return (
     <ul className="space-y-1">
       {feed.map((item) => (
-        <FeedItem key={item.id} item={item} />
+        <FeedItem key={item.id} item={item} rank={ranks[item.user.username]} />
       ))}
     </ul>
   )
@@ -497,14 +536,108 @@ function ListSkeleton() {
   )
 }
 
-// ---------- the panel ----------
 
-export function SocialPanel() {
-  const { unread, setUnread } = useStore()
+// ---------- board: you + friends ranked ----------
+
+function BoardRow({ p, position, titles }) {
+  const [open, setOpen] = useState(false)
+  const [badges, setBadges] = useState(null)
+  const toggle = () => {
+    setOpen((v) => !v)
+    if (!badges) api.achievements(p.isMe ? undefined : p.username).then((d) => setBadges(d.achievements), () => setBadges([]))
+  }
+  const medal = ['text-amber-300', 'text-ink-300', 'text-orange-400'][position]
+  return (
+    <li className={`rounded-2xl transition ${p.isMe ? 'bg-accent-soft/50 ring-1 ring-accent/25' : 'hover:bg-ink-800/40'}`}>
+      <button onClick={toggle} className="flex w-full cursor-pointer items-center gap-3 p-3 text-left" aria-expanded={open}>
+        <span className={`num w-5 text-center text-sm font-semibold ${medal ?? 'text-ink-400'}`}>{position + 1}</span>
+        <UserAvatar username={p.username} size="sm" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 truncate text-sm font-medium">
+            @{p.username}
+            {p.isMe && <span className="text-xs font-normal text-ink-400">(you)</span>}
+          </div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            <RankBadge rank={rankFor(p)} size="xs" />
+            {(titles[p.username] ?? []).map((t) => (
+              <MemeTag key={t} size="xs" icon={t === 'Biggest Loser' ? IconCrown : undefined}>
+                {t}
+              </MemeTag>
+            ))}
+          </div>
+        </div>
+        <div className="text-right">
+          <div className="num text-sm">{fmtCompact(p.netWorth)}</div>
+          <Change pct={p.pnlPercent} className="text-xs" />
+        </div>
+        <IconChevronDown size={16} className={`shrink-0 text-ink-400 transition ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div className="px-3 pb-3">
+          <div className="mb-2 flex justify-between text-xs text-ink-400">
+            <span>
+              {p.buys} buys · {p.sells} sells
+            </span>
+            <span>Badges</span>
+          </div>
+          <AchievementGrid items={badges} compact />
+        </div>
+      )}
+    </li>
+  )
+}
+
+function BoardTab({ board, goToFriends }) {
+  if (!board) return <ListSkeleton />
+  const titles = boardTitles(board)
+  return (
+    <div>
+      <ul className="space-y-1">
+        {board.map((p, i) => (
+          <BoardRow key={p.id} p={p} position={i} titles={titles} />
+        ))}
+      </ul>
+      {board.length < 2 && (
+        <EmptyState icon={IconUsers} title="A leaderboard of one">
+          <span className="meme-text italic">You're winning, technically.</span> Add friends to make it a competition.
+          <button onClick={goToFriends} className="mt-3 block w-full cursor-pointer text-sm font-medium text-accent hover:underline">
+            Add a friend
+          </button>
+        </EmptyState>
+      )}
+    </div>
+  )
+}
+
+// ---------- the Friends page ----------
+// Feed + inbox in the main column; leaderboard and friend management alongside.
+
+function SectionCard({ title, icon: Icon, badge, aside, id, children }) {
+  return (
+    <Card id={id} className="overflow-hidden">
+      <div className="flex items-center justify-between gap-3 border-b border-ink-700 px-4 py-3">
+        <h2 className="flex items-center gap-2 font-semibold">
+          {Icon && <Icon size={18} className="text-accent" />}
+          {title}
+          {badge > 0 && (
+            <span className="num grid h-4 min-w-4 place-items-center rounded-full bg-signal px-1 text-[10px] font-semibold text-white">
+              {badge > 9 ? '9+' : badge}
+            </span>
+          )}
+        </h2>
+        {aside}
+      </div>
+      <div className="p-2">{children}</div>
+    </Card>
+  )
+}
+
+export function SocialPage() {
+  const { user, openAuth, unread, setUnread, board, refreshBoard } = useStore()
   const [tab, setTab] = useState('feed')
-  const friends = usePoll(() => api.friends(), 10000)
-  const feed = usePoll(() => api.friendFeed(30).then((d) => d.feed), 8000)
-  const inbox = usePoll(() => api.inbox(30), 8000)
+  const friends = usePoll(() => (user ? api.friends() : Promise.resolve(null)), 10000, [user?.id])
+  const feed = usePoll(() => (user ? api.friendFeed(50).then((d) => d.feed) : Promise.resolve(null)), 8000, [user?.id])
+  const inbox = usePoll(() => (user ? api.inbox(50) : Promise.resolve(null)), 8000, [user?.id])
 
   // Opening the inbox marks it read (after a moment, so new items still show highlighted).
   useEffect(() => {
@@ -515,45 +648,101 @@ export function SocialPanel() {
     return () => clearTimeout(t)
   }, [tab, inbox.data?.unread, setUnread])
 
+  if (user === undefined) return null
+  if (!user) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-24 text-center">
+        <IconUsers size={64} stroke={1.5} className="mx-auto text-ink-400" />
+        <h1 className="mt-4 text-2xl font-semibold tracking-tight">Trading is better with friends</h1>
+        <p className="mt-2 text-ink-300">Log in to add friends, react to their trades and see who's winning.</p>
+        <div className="mt-6 flex justify-center gap-3">
+          <button onClick={() => openAuth('register')} className="cursor-pointer rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-ink-950 hover:brightness-110">
+            Sign up
+          </button>
+          <button onClick={() => openAuth('login')} className="cursor-pointer rounded-full bg-ink-800 px-5 py-2.5 text-sm font-semibold ring-1 ring-ink-600 hover:bg-ink-700">
+            Log in
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   const incoming = friends.data?.incoming.length ?? 0
+  const friendCount = friends.data?.friends.length ?? 0
+  const ranks = Object.fromEntries((board ?? []).map((p) => [p.username, rankFor(p)]))
+  const error = friends.error || feed.error || inbox.error
+  const goToFriends = () => {
+    document.getElementById('manage-friends')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setTimeout(() => document.getElementById('add-friend')?.focus(), 400)
+  }
   const tabs = [
-    { id: 'feed', label: 'Friends’ trades' },
-    { id: 'inbox', label: 'Inbox', badge: unread },
-    { id: 'friends', label: 'Friends', badge: incoming },
+    { id: 'feed', label: 'Friends’ trades', Icon: IconUsers },
+    { id: 'inbox', label: 'Inbox', Icon: IconMessageCircle, badge: unread },
   ]
 
   return (
-    <Card className="overflow-hidden">
-      <div className="flex border-b border-ink-700 p-1.5">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={`relative flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-sm transition ${
-              tab === t.id ? 'bg-ink-800 font-medium text-ink-100' : 'text-ink-400 hover:text-ink-100'
-            }`}
-          >
-            {t.label}
-            {t.badge > 0 && (
-              <span className="num grid h-4 min-w-4 place-items-center rounded-full bg-signal px-1 text-[10px] font-semibold text-white">
-                {t.badge > 9 ? '9+' : t.badge}
-              </span>
-            )}
-          </button>
-        ))}
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Friends</h1>
+        <p className="mt-0.5 text-sm text-ink-400">
+          {friends.data ? `${friendCount} ${friendCount === 1 ? 'friend' : 'friends'}` : 'Loading…'}
+          {incoming > 0 && <span className="text-signal"> · {incoming} waiting for you</span>}
+          <span className="meme-text italic"> · watch them win, roast them when they don't</span>
+        </p>
       </div>
-      <div className="max-h-[640px] overflow-y-auto p-2">
-        {(friends.error || feed.error || inbox.error) && (
-          <div className="p-2">
-            <ErrorNote>{(friends.error || feed.error || inbox.error).message}</ErrorNote>
+
+      {error && <ErrorNote>{error.message}</ErrorNote>}
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+        {/* main: feed + inbox */}
+        <Card className="min-w-0 self-start overflow-hidden">
+          <div className="flex gap-1 border-b border-ink-700 p-1.5">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl py-2.5 text-sm transition ${
+                  tab === t.id ? 'bg-ink-800 font-medium text-ink-100' : 'text-ink-400 hover:text-ink-100'
+                }`}
+              >
+                <t.Icon size={16} />
+                {t.label}
+                {t.badge > 0 && (
+                  <span className="num grid h-4 min-w-4 place-items-center rounded-full bg-signal px-1 text-[10px] font-semibold text-white">
+                    {t.badge > 9 ? '9+' : t.badge}
+                  </span>
+                )}
+              </button>
+            ))}
           </div>
-        )}
-        {tab === 'feed' && (
-          <FeedTab feed={feed.data} hasFriends={(friends.data?.friends.length ?? 0) > 0 || !friends.data} goToFriends={() => setTab('friends')} />
-        )}
-        {tab === 'inbox' && <InboxTab inbox={inbox.data} />}
-        {tab === 'friends' && <FriendsTab data={friends.data} refresh={async () => { await friends.refresh(); feed.refresh() }} />}
+          <div className="p-2 sm:p-3">
+            {tab === 'feed' ? (
+              <FeedTab feed={feed.data} ranks={ranks} hasFriends={friendCount > 0 || !friends.data} goToFriends={goToFriends} />
+            ) : (
+              <InboxTab inbox={inbox.data} />
+            )}
+          </div>
+        </Card>
+
+        {/* side: leaderboard + manage friends */}
+        <div className="space-y-6">
+          <SectionCard title="Leaderboard" icon={IconTrophy} aside={<span className="text-xs text-ink-400">by net worth</span>}>
+            <BoardTab board={board} goToFriends={goToFriends} />
+          </SectionCard>
+          <SectionCard id="manage-friends" title="Manage friends" icon={IconUserPlus} badge={incoming}>
+            <div className="p-2">
+              <FriendsTab
+                data={friends.data}
+                refresh={async () => {
+                  await friends.refresh()
+                  feed.refresh()
+                  refreshBoard()
+                }}
+              />
+            </div>
+          </SectionCard>
+        </div>
       </div>
-    </Card>
+    </div>
   )
 }

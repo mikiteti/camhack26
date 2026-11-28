@@ -7,7 +7,8 @@ import { href, useFlash, usePoll } from '../lib/hooks.js'
 import { useStore } from '../lib/store.jsx'
 import { PriceChart, withNow } from '../components/charts.jsx'
 import { TradeTicket } from '../components/TradeTicket.jsx'
-import { Card, Change, ErrorNote, MemeAvatar, Skeleton, textFor } from '../components/ui.jsx'
+import { Card, Change, ErrorNote, MemeAvatar, Quip, Skeleton, textFor } from '../components/ui.jsx'
+import { EMPTY, pnlQuip } from '../lib/fun.js'
 
 const RANGES = [
   { id: '1h', label: '1H' },
@@ -33,6 +34,7 @@ export function StockPage({ symbol }) {
       <div className="mx-auto max-w-6xl px-4 py-24 text-center sm:px-6">
         <IconGhost size={64} stroke={1.5} className="mx-auto text-ink-400" />
         <h1 className="mt-4 text-2xl font-semibold">Â{symbol} isn't listed</h1>
+        <p className="meme-text mt-1 italic">{EMPTY.notListed}</p>
         <a href={href.market} className="mt-4 inline-block text-accent hover:underline">
           <IconArrowLeft size={16} className="inline -mt-0.5" /> Back to the market
         </a>
@@ -152,14 +154,17 @@ export function StockPage({ symbol }) {
         {/* right: ticket + position */}
         <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           {stock ? (
-            <TradeTicket stock={stock} owned={holding?.shares ?? 0} onTraded={onTraded} />
+            <TradeTicket stock={stock} owned={holding?.shares ?? 0} avgCost={holding?.avgCost ?? null} onTraded={onTraded} />
           ) : (
             <Skeleton className="h-[520px] rounded-card" />
           )}
 
           {holding && (
             <Card className="p-5">
-              <h3 className="text-sm font-semibold">Your position</h3>
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="text-sm font-semibold">Your position</h3>
+                <Quip>{pnlQuip(holding.avgCost ? ((holding.price - holding.avgCost) / holding.avgCost) * 100 : 0)}</Quip>
+              </div>
               <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
                 <Stat label="Shares" value={fmtShares(holding.shares)} />
                 <Stat label="Value" value={fmtAura(holding.value)} />

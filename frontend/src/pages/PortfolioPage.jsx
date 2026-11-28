@@ -1,22 +1,24 @@
-// #4 Portfolio: your holdings are the main view (value, profit/loss, 24h move, allocation),
-// with a compact summary on top and the friends panel (feed, inbox, friends) alongside.
-import {
-  IconArrowsSort,
-  IconBriefcase,
-  IconChartPie,
-  IconPackage,
-  IconSparkles,
-} from '@tabler/icons-react'
+// #4 Portfolio, top to bottom:
+//   1. Your holdings (title, rank, today's card)
+//   2. Liquid aura (spendable balance)
+//   3. Holdings value (with unrealised P&L and net worth)
+//   4. Diversity line (how the value is spread across stocks)
+//   5. Your bought stocks (holding cards, sortable)
+//   6. Badges
+//   then recent trades at the bottom. Friends live on their own page (#/friends).
+import { IconArrowsSort, IconAward, IconBriefcase, IconChartBar, IconPackage, IconPhoto, IconShoppingBag, IconSparkles } from '@tabler/icons-react'
 import { useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtPct, fmtPrice, fmtShares, fmtSigned, timeAgo } from '../lib/format.js'
 import { href, usePoll } from '../lib/hooks.js'
-import { memeLook } from '../lib/memes.js'
 import { useStore } from '../lib/store.jsx'
 import { Sparkline, withNow } from '../components/charts.jsx'
 import { useHistories } from '../components/market.jsx'
-import { SocialPanel } from '../components/social.jsx'
-import { Button, Card, Change, MemeAvatar, SectionTitle, Skeleton, textFor } from '../components/ui.jsx'
+import { AchievementGrid } from '../components/Achievements.jsx'
+import { DiversityLine } from '../components/DiversityLine.jsx'
+import { DailyCard } from '../components/DailyCard.jsx'
+import { EMPTY, LOW_AURA, lowAuraQuip, pnlQuip, rankFor } from '../lib/fun.js'
+import { Button, Card, Change, MemeAvatar, MemeTag, Quip, RankBadge, SectionTitle, Skeleton, textFor } from '../components/ui.jsx'
 
 const STARTING_AURA = 1_000_000
 
@@ -29,8 +31,11 @@ const SORTS = [
 ]
 
 export function PortfolioPage() {
-  const { user, portfolio: p, stocks, openAuth } = useStore()
+  const { user, portfolio: p, stocks, me, openAuth } = useStore()
   const [sort, setSort] = useState('value')
+  const [showCard, setShowCard] = useState(false)
+  // Badges change when you trade (aura changes) or make friends; refresh on those and every 30 s.
+  const achievements = usePoll(() => (user ? api.achievements().then((d) => d.achievements) : Promise.resolve(null)), 30000, [user?.id, p?.aura])
   // Trades only change when you trade, which always changes your aura.
   const trades = usePoll(() => (user ? api.trades(8).then((d) => d.trades) : Promise.resolve(null)), 15000, [user?.id, p?.aura])
   const histories = useHistories(p?.holdings.map((h) => h.symbol) ?? [])
@@ -58,56 +63,117 @@ export function PortfolioPage() {
     ...h,
     day: dayBySymbol[h.symbol] ?? null,
     pct: h.avgCost ? ((h.price - h.avgCost) / h.avgCost) * 100 : 0,
-    weight: p.holdingsValue ? (h.sellValue / p.holdingsValue) * 100 : 0,
+    weight: p.holdingsValue ? ((h.sellValue ?? h.value) / p.holdingsValue) * 100 : 0,
   }))
   holdings.sort(SORTS.find((s) => s.id === sort).fn)
 
   const totalProfit = holdings.reduce((sum, h) => sum + h.profit, 0)
   const totalCost = holdings.reduce((sum, h) => sum + h.avgCost * h.shares, 0)
+  const profitPct = totalCost ? (totalProfit / totalCost) * 100 : 0
   const pnl = p ? p.netWorth - STARTING_AURA : 0
   const best = holdings.length ? holdings.reduce((a, b) => (b.pct > a.pct ? b : a)) : null
   const worst = holdings.length ? holdings.reduce((a, b) => (b.pct < a.pct ? b : a)) : null
+  const lowAura = p && p.aura < LOW_AURA
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-      {/* Summary strip */}
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-card bg-ink-700 ring-1 ring-ink-700 lg:grid-cols-4">
-        <Stat label={<><IconSparkles size={12} className="inline -mt-0.5" /> Aura balance</>} loading={!p}>
-          <span className="text-aura">{p && fmtAura(p.aura)}</span>
-        </Stat>
-        <Stat label="Holdings if sold" loading={!p}>
-          {p && fmtAura(p.holdingsValue)}
-        </Stat>
-        <Stat label="Unrealised P&L" loading={!p}>
-          <span className={textFor(totalProfit)}>{fmtSigned(totalProfit)}</span>
-          {totalCost > 0 && <span className="block text-xs sm:ml-2 sm:inline"><Change pct={(totalProfit / totalCost) * 100} /></span>}
-        </Stat>
-        <Stat label="Net worth" loading={!p}>
-          {p && fmtAura(p.netWorth)}
-          <span className={`block text-xs sm:ml-2 sm:inline ${textFor(pnl)}`}>{fmtSigned(pnl)}</span>
-        </Stat>
+      {/* 1. Your holdings */}
+      <header>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-3xl font-semibold tracking-tight">Your holdings</h1>
+          <RankBadge rank={rankFor(me)} />
+        </div>
+        <p className="mt-1 flex flex-wrap items-center gap-3 text-sm text-ink-400">
+          {p ? `${holdings.length} ${holdings.length === 1 ? 'meme' : 'memes'} · @${user.username}` : 'Loading…'}
+          {p && (
+            <button
+              onClick={() => setShowCard(true)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-ink-800 px-2.5 py-0.5 text-xs text-ink-100 ring-1 ring-ink-600 transition hover:ring-accent"
+            >
+              <IconPhoto size={13} /> Today's card
+            </button>
+          )}
+        </p>
+      </header>
+
+      {/* 2. Liquid aura  ·  3. Holdings value */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <BigStat
+          label={
+            <>
+              <IconSparkles size={14} className="inline -mt-0.5" /> Liquid aura
+            </>
+          }
+          hint="Ready to spend"
+          loading={!p}
+          glow={lowAura ? 'from-down-deep/40' : 'from-brand-deep/30'}
+        >
+          <div className={`num text-4xl font-semibold tracking-tight sm:text-5xl ${lowAura ? 'text-down' : 'text-aura'}`}>
+            {p && fmtAura(p.aura)}
+            <span className="ml-2 text-lg opacity-70">aura</span>
+          </div>
+          {lowAura && <Quip className="mt-1 block text-sm">{lowAuraQuip}</Quip>}
+          {p && p.netWorth > 0 && (
+            <div className="mt-3 border-t border-ink-800 pt-3 text-xs text-ink-400">
+              Cash is <span className="num font-medium text-ink-100">{((p.aura / p.netWorth) * 100).toFixed(1)}%</span> of your net worth
+            </div>
+          )}
+        </BigStat>
+
+        <BigStat
+          label={
+            <>
+              <IconBriefcase size={14} className="inline -mt-0.5" /> Holdings if sold
+            </>
+          }
+          hint={holdings.length ? 'What you’d get if you sold everything now' : 'Nothing held yet'}
+          loading={!p}
+          glow={totalProfit < 0 ? 'from-down-deep/40' : 'from-brand-deep/30'}
+        >
+          <div className="num text-4xl font-semibold tracking-tight sm:text-5xl">{p && fmtAura(p.holdingsValue)}</div>
+          {totalCost > 0 && (
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+              <span className={`num font-medium ${textFor(totalProfit)}`}>{fmtSigned(totalProfit)}</span>
+              <Change pct={profitPct} chip />
+              <Quip className="text-sm">{pnlQuip(profitPct)}</Quip>
+            </div>
+          )}
+          {p && (
+            <div className="mt-3 border-t border-ink-800 pt-3 text-xs text-ink-400">
+              Net worth <span className="num font-medium text-ink-100">{fmtAura(p.netWorth)}</span>{' '}
+              <span className={`num ${textFor(pnl)}`}>
+                {fmtSigned(pnl)} vs {STARTING_AURA.toLocaleString('en-GB')} start
+              </span>
+            </div>
+          )}
+        </BigStat>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        {/* ---------- main: holdings ---------- */}
-        <section className="min-w-0 space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="text-2xl font-semibold tracking-tight">Your holdings</h1>
-              <p className="text-sm text-ink-400">
-                {p ? (
-                  <>
-                    {holdings.length} {holdings.length === 1 ? 'meme' : 'memes'} · @{user.username} ·{' '}
-                    <span className="num text-aura">{fmtAura(p.aura)}</span> liquid aura
-                  </>
-                ) : (
-                  'Loading…'
-                )}
-              </p>
-            </div>
-            {holdings.length > 1 && (
-              <div className="-mx-4 flex max-w-[calc(100%+2rem)] items-center gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:max-w-none sm:rounded-full sm:bg-ink-900 sm:p-1 sm:ring-1 sm:ring-ink-700">
-                <IconArrowsSort size={14} className="ml-2 text-ink-400" aria-hidden />
+      {/* 4. Diversity line */}
+      {p && holdings.length > 0 && (
+        <Card className="p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-400">
+            <span className="inline-flex items-center gap-1.5 font-mono uppercase tracking-wider">
+              <IconChartBar size={14} /> Diversity
+            </span>
+            {best && worst && best !== worst && (
+              <span>
+                Best <span className="font-medium text-ink-100">Â{best.symbol}</span> <Change pct={best.pct} className="text-xs" /> · Worst{' '}
+                <span className="font-medium text-ink-100">Â{worst.symbol}</span> <Change pct={worst.pct} className="text-xs" />
+              </span>
+            )}
+          </div>
+          <DiversityLine holdings={holdings} />
+        </Card>
+      )}
+
+      {/* 5. Your bought stocks */}
+      <section>
+        <SectionTitle
+          aside={
+            holdings.length > 1 && (
+              <div className="-mr-4 flex max-w-[70vw] items-center gap-1 overflow-x-auto pr-4 [scrollbar-width:none] sm:mr-0 sm:max-w-none sm:rounded-full sm:bg-ink-900 sm:p-1 sm:pr-1 sm:ring-1 sm:ring-ink-700">
+                <IconArrowsSort size={14} className="ml-2 shrink-0 text-ink-400" aria-hidden />
                 {SORTS.map((s) => (
                   <button
                     key={s.id}
@@ -120,118 +186,109 @@ export function PortfolioPage() {
                   </button>
                 ))}
               </div>
-            )}
-          </div>
+            )
+          }
+        >
+          Your stocks
+        </SectionTitle>
 
-          {!p ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[0, 1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-44 rounded-card" />
-              ))}
+        {!p ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-44 rounded-card" />
+            ))}
+          </div>
+        ) : holdings.length === 0 ? (
+          <Card className="px-6 py-16 text-center">
+            <IconPackage size={44} stroke={1.5} className="mx-auto text-ink-400" />
+            <p className="mt-3 font-medium">You don’t own any shares yet</p>
+            <p className="mt-1 text-sm text-ink-400">Explore the market to find a meme you’d like to buy.</p>
+            <Quip className="mt-2 block text-sm">{EMPTY.holdings}</Quip>
+            <a href={href.market} className="mt-5 inline-block">
+              <Button>Browse the market</Button>
+            </a>
+          </Card>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {holdings.map((h) => (
+              <HoldingCard key={h.symbol} h={h} points={histories?.[h.symbol]} bagholder={worst && worst.pct < 0 && h.symbol === worst.symbol && holdings.length > 1} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 6. Badges */}
+      <section>
+        <SectionTitle
+          aside={
+            achievements.data && (
+              <span className="text-sm text-ink-400">
+                <IconAward size={14} className="inline -mt-0.5" /> {achievements.data.filter((a) => a.unlocked).length}/{achievements.data.length} unlocked
+              </span>
+            )
+          }
+        >
+          Badges
+        </SectionTitle>
+        <AchievementGrid items={achievements.data} />
+      </section>
+
+      {/* Recent trades */}
+      <section>
+        <SectionTitle>Recent trades</SectionTitle>
+        <Card className="divide-y divide-ink-800">
+          {!trades.data ? (
+            <div className="p-4">
+              <Skeleton className="h-10" />
             </div>
-          ) : holdings.length === 0 ? (
-            <Card className="px-6 py-16 text-center">
-              <IconPackage size={44} stroke={1.5} className="mx-auto text-ink-400" />
-              <p className="mt-3 font-medium">You don’t own any shares yet</p>
-              <p className="mt-1 text-sm text-ink-400">Explore the market to find a meme you’d like to buy.</p>
-              <a href={href.market} className="mt-5 inline-block">
-                <Button>Browse the market</Button>
-              </a>
-            </Card>
+          ) : trades.data.length === 0 ? (
+            <p className="px-5 py-8 text-center text-sm text-ink-400">You haven’t bought or sold any shares yet.</p>
           ) : (
-            <>
-              {/* Allocation bar */}
-              <Card className="p-4">
-                <div className="mb-2.5 flex items-center justify-between text-xs text-ink-400">
-                  <span className="inline-flex items-center gap-1.5">
-                    <IconChartPie size={14} /> Allocation
+            trades.data.map((t) => (
+              <div key={t.id} className="flex items-center gap-3 px-4 py-3">
+                <MemeAvatar symbol={t.symbol} size="sm" />
+                <div className="min-w-0 flex-1 text-sm">
+                  <span className={t.side === 'buy' ? 'text-up' : 'text-down'}>{t.side === 'buy' ? 'Bought' : 'Sold'}</span>{' '}
+                  <span className="num">{fmtShares(t.shares)}</span>{' '}
+                  <a href={href.stock(t.symbol)} className="font-medium hover:underline">
+                    Â{t.symbol}
+                  </a>
+                  <span className="text-ink-400">
+                    {' '}
+                    @ <span className="num">{fmtPrice(t.price_per_share)}</span> · {timeAgo(t.created_at.replace(' ', 'T') + 'Z')}
                   </span>
-                  {best && worst && best !== worst && (
-                    <span className="hidden sm:inline">
-                      Best <span className="font-medium text-ink-100">Â{best.symbol}</span>{' '}
-                      <Change pct={best.pct} className="text-xs" /> · Worst{' '}
-                      <span className="font-medium text-ink-100">Â{worst.symbol}</span>{' '}
-                      <Change pct={worst.pct} className="text-xs" />
-                    </span>
-                  )}
                 </div>
-                <div className="flex h-3 gap-0.5 overflow-hidden rounded-full">
-                  {holdings.map((h) => (
-                    <a
-                      key={h.symbol}
-                      href={href.stock(h.symbol)}
-                      title={`${h.name}: ${h.weight.toFixed(1)}%`}
-                      className="h-full transition hover:brightness-125"
-                      style={{ width: `${Math.max(h.weight, 0.8)}%`, background: memeLook(h.symbol).from }}
-                    />
-                  ))}
-                </div>
-              </Card>
-
-              {/* Holding cards */}
-              <div className="grid gap-3 sm:grid-cols-2">
-                {holdings.map((h) => (
-                  <HoldingCard key={h.symbol} h={h} points={histories?.[h.symbol]} />
-                ))}
+                <span className={`num text-sm ${t.side === 'buy' ? 'text-ink-300' : 'text-up'}`}>
+                  {t.side === 'buy' ? '−' : '+'}
+                  {fmtAura(t.aura_amount)}
+                </span>
               </div>
-            </>
+            ))
           )}
+        </Card>
+      </section>
 
-          {/* Recent trades */}
-          <div className="pt-2">
-            <SectionTitle>Recent trades</SectionTitle>
-            <Card className="divide-y divide-ink-800">
-              {!trades.data ? (
-                <div className="p-4">
-                  <Skeleton className="h-10" />
-                </div>
-              ) : trades.data.length === 0 ? (
-                <p className="px-5 py-8 text-center text-sm text-ink-400">You haven’t bought or sold any shares yet.</p>
-              ) : (
-                trades.data.map((t) => (
-                  <div key={t.id} className="flex items-center gap-3 px-4 py-3">
-                    <MemeAvatar symbol={t.symbol} size="sm" />
-                    <div className="min-w-0 flex-1 text-sm">
-                      <span className={t.side === 'buy' ? 'text-up' : 'text-down'}>{t.side === 'buy' ? 'Bought' : 'Sold'}</span>{' '}
-                      <span className="num">{fmtShares(t.shares)}</span>{' '}
-                      <a href={href.stock(t.symbol)} className="font-medium hover:underline">
-                        Â{t.symbol}
-                      </a>
-                      <span className="text-ink-400">
-                        {' '}
-                        @ <span className="num">{fmtPrice(t.price_per_share)}</span> · {timeAgo(t.created_at.replace(' ', 'T') + 'Z')}
-                      </span>
-                    </div>
-                    <span className={`num text-sm ${t.side === 'buy' ? 'text-ink-300' : 'text-up'}`}>
-                      {t.side === 'buy' ? '−' : '+'}
-                      {fmtAura(t.aura_amount)}
-                    </span>
-                  </div>
-                ))
-              )}
-            </Card>
-          </div>
-        </section>
-
-        {/* ---------- side: friends ---------- */}
-        <aside className="lg:sticky lg:top-24 lg:self-start">
-          <SocialPanel />
-        </aside>
-      </div>
+      {showCard && p && <DailyCard user={user} me={me} portfolio={p} onClose={() => setShowCard(false)} />}
     </div>
   )
 }
 
-function Stat({ label, loading, children }) {
+function BigStat({ label, hint, loading, glow, children }) {
   return (
-    <div className="bg-ink-900 px-5 py-4">
-      <div className="font-mono text-[10px] uppercase tracking-wider text-ink-400">{label}</div>
-      <div className="num mt-1.5 text-xl font-semibold tracking-tight">{loading ? <Skeleton className="h-7 w-28" /> : children}</div>
-    </div>
+    <Card className="relative overflow-hidden p-5 sm:p-6">
+      <div className={`pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b ${glow} to-transparent`} />
+      <div className="relative">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-ink-400">{label}</span>
+          <span className="hidden text-xs text-ink-400 sm:inline">{hint}</span>
+        </div>
+        <div className="mt-3">{loading ? <Skeleton className="h-12 w-52" /> : children}</div>
+      </div>
+    </Card>
   )
 }
 
-function HoldingCard({ h, points }) {
+function HoldingCard({ h, points, bagholder }) {
   const up = h.profit > 0
   const down = h.profit < 0
   return (
@@ -256,6 +313,13 @@ function HoldingCard({ h, points }) {
         </div>
         {h.day != null && <Change pct={h.day} chip />}
       </div>
+      {bagholder && (
+        <span className="relative mt-2 inline-block">
+          <MemeTag size="xs" icon={IconShoppingBag} title="Your worst holding">
+            Bagholder of the Month
+          </MemeTag>
+        </span>
+      )}
 
       <div className="relative mt-4 flex items-end justify-between gap-3">
         <div>
@@ -263,6 +327,7 @@ function HoldingCard({ h, points }) {
           <div className={`num mt-0.5 text-sm ${textFor(h.profit)}`}>
             {fmtSigned(h.profit)} <span className="opacity-80">({fmtPct(h.pct)})</span>
           </div>
+          <Quip className="mt-0.5 block">{pnlQuip(h.pct)}</Quip>
         </div>
         <Sparkline points={withNow(points, h.price)} className="h-10 w-24" />
       </div>

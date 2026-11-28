@@ -7,6 +7,9 @@ import { StoreProvider, useStore } from './lib/store.jsx'
 import { LeaderboardPage } from './pages/LeaderboardPage.jsx'
 import { MarketPage } from './pages/MarketPage.jsx'
 import { PortfolioPage } from './pages/PortfolioPage.jsx'
+import { SocialPage } from './components/social.jsx'
+import { GamePage } from './pages/GamePage.jsx'
+import { LevelUpOverlay } from './components/game.jsx'
 import { StockPage } from './pages/StockPage.jsx'
 
 function Shell() {
@@ -16,7 +19,7 @@ function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0)
     document.title =
-      route.page === 'stock' ? `Â${route.symbol} · MemeX` : route.page === 'portfolio' ? 'Portfolio · MemeX' : route.page === 'leaderboard' ? 'Leaderboard · MemeX' : 'MemeX · Meme Exchange'
+      route.page === 'stock' ? `Â${route.symbol} · MemeX` : route.page === 'portfolio' ? 'Portfolio · MemeX' : route.page === 'leaderboard' ? 'Leaderboard · MemeX' : route.page === 'friends' ? 'Friends · MemeX' : route.page === 'play' ? 'Play · MemeX' : 'MemeX · Meme Exchange'
   }, [route.page, route.symbol])
 
   return (
@@ -30,6 +33,10 @@ function Shell() {
           <PortfolioPage />
         ) : route.page === 'leaderboard' ? (
           <LeaderboardPage />
+        ) : route.page === 'friends' ? (
+          <SocialPage />
+        ) : route.page === 'play' ? (
+          <GamePage />
         ) : (
           <MarketPage />
         )}
@@ -41,6 +48,7 @@ function Shell() {
         </div>
       </footer>
       <AuthModal />
+      <LevelUpOverlay />
     </div>
   )
 }

@@ -58,6 +58,17 @@ export const api = {
   conversation: (username) => request(`/messages?with=${encodeURIComponent(username)}`),
   inbox: (limit = 30) => request(`/social/inbox?limit=${limit}`),
   markInboxRead: () => request('/social/inbox/read', { method: 'POST' }),
+  friendsBoard: () => request('/friends/board'),
+  achievements: (username) => request(`/achievements${username ? `?user=${encodeURIComponent(username)}` : ''}`),
+
+  // game (see docs/API.md "Game")
+  gameProfile: (username) => request(`/game/profile${username ? `?user=${encodeURIComponent(username)}` : ''}`),
+  quiz: () => request('/game/quiz'),
+  submitQuiz: (answers) => request('/game/quiz', { method: 'POST', body: { answers } }),
+  claimDaily: () => request('/game/daily', { method: 'POST' }),
+  quests: () => request('/game/quests'),
+  claimQuest: (id) => request(`/game/quests/${id}/claim`, { method: 'POST' }),
+  gameLeaderboard: () => request('/game/leaderboard'),
 }
 
 // Shared cache for price histories (used by sparklines). Several sections can ask for

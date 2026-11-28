@@ -339,10 +339,10 @@ function computeAchievements(db, userId) {
     if (!found[id]) found[id] = { at, detail };
   };
 
-  if (trades.length) unlock('first_trade', trades[0].created_at, `$${trades[0].symbol}`);
+  if (trades.length) unlock('first_trade', trades[0].created_at, `Â${trades[0].symbol}`);
 
   const whale = trades.find((t) => t.aura_amount >= 100_000);
-  if (whale) unlock('whale', whale.created_at, `$${whale.symbol}`);
+  if (whale) unlock('whale', whale.created_at, `Â${whale.symbol}`);
 
   // Bought the top / sold the bottom: an extreme price within a day either side, then a 10% move against you.
   const windowStats = db.prepare(`
@@ -356,10 +356,10 @@ function computeAchievements(db, userId) {
     const w = windowStats.get(t.stock_id, t.created_at, t.created_at, t.stock_id, t.created_at, t.created_at,
       t.stock_id, t.created_at, t.created_at, t.stock_id, t.created_at, t.created_at);
     if (t.side === 'buy' && w.hi != null && w.hi <= t.price_after * 1.03 && w.later_lo != null && w.later_lo <= t.price_after * 0.9) {
-      unlock('bought_top', t.created_at, `$${t.symbol}`);
+      unlock('bought_top', t.created_at, `Â${t.symbol}`);
     }
     if (t.side === 'sell' && w.lo != null && w.lo >= t.price_after * 0.97 && w.later_hi != null && w.later_hi >= t.price_after * 1.1) {
-      unlock('sold_bottom', t.created_at, `$${t.symbol}`);
+      unlock('sold_bottom', t.created_at, `Â${t.symbol}`);
     }
   }
 
@@ -369,25 +369,25 @@ function computeAchievements(db, userId) {
       FROM holdings h JOIN stocks s ON s.id = h.stock_id WHERE h.user_id = ? AND h.shares > 0`)
     .all(userId);
   const downBad = holdings.find((h) => h.price <= 0.1 * (h.cost_basis / h.shares));
-  if (downBad) unlock('down_bad', null, `$${downBad.symbol}`);
+  if (downBad) unlock('down_bad', null, `Â${downBad.symbol}`);
 
   // Diamond hands: a holding you haven't touched for a day or more.
   const dayAgo = new Date(Date.now() - 86_400_000).toISOString().replace('T', ' ').slice(0, 19);
   const diamond = holdings.find((h) => h.updated_at <= dayAgo);
-  if (diamond) unlock('diamond_hands', null, `$${diamond.symbol}`);
+  if (diamond) unlock('diamond_hands', null, `Â${diamond.symbol}`);
 
   // Paper hands: sold within 5 minutes of buying the same stock.
   const lastBuy = {};
   for (const t of trades) {
     if (t.side === 'buy') lastBuy[t.stock_id] = t.created_at;
     else if (lastBuy[t.stock_id] && Date.parse(t.created_at + 'Z') - Date.parse(lastBuy[t.stock_id] + 'Z') <= 5 * 60_000) {
-      unlock('paper_hands', t.created_at, `$${t.symbol}`);
+      unlock('paper_hands', t.created_at, `Â${t.symbol}`);
     }
   }
 
   // Night owl: a trade between 3 and 4am UK winter time (UTC).
   const owl = trades.find((t) => t.created_at.slice(11, 13) === '03');
-  if (owl) unlock('night_owl', owl.created_at, `$${owl.symbol}`);
+  if (owl) unlock('night_owl', owl.created_at, `Â${owl.symbol}`);
 
   // Grim reaper: gave five RIP reactions.
   const rips = db.prepare("SELECT COUNT(*) AS n, MAX(created_at) AS at FROM reactions WHERE user_id = ? AND reaction = 'skull'").get(userId);

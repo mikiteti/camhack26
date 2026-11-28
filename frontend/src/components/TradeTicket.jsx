@@ -1,11 +1,13 @@
 // #2 Buy / Sell ticket with a live quote from GET /stocks/:symbol/quote.
 import { IconCash, IconInfoCircle, IconRocket } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
-import { api, maxAffordableShares } from '../lib/api.js'
+import { api, cachedHistory, maxAffordableShares } from '../lib/api.js'
+import { IMPACT_LABELS } from '../lib/fun.js'
 import { fmtAura, fmtPct, fmtPrice, fmtShares } from '../lib/format.js'
 import { memeLook } from '../lib/memes.js'
 import { useStore } from '../lib/store.jsx'
 import { Confetti } from './Confetti.jsx'
+import { TradeMoment } from './TradeMoment.jsx'
 import { Aura, Button, Card, ErrorNote } from './ui.jsx'
 
 const PRESETS = [1, 10, 100]
@@ -13,9 +15,9 @@ const PRESETS = [1, 10, 100]
 // Price impact = how far this trade moves the price. Drives the meter colour.
 function impactLevel(pct) {
   const a = Math.abs(pct)
-  if (a < 1) return { label: 'Low', color: 'bg-up', text: 'text-up', width: Math.max(6, a * 30) }
-  if (a < 5) return { label: 'Medium', color: 'bg-amber-400', text: 'text-amber-400', width: 30 + (a - 1) * 10 }
-  return { label: 'High', color: 'bg-down', text: 'text-down', width: Math.min(100, 70 + (a - 5) * 3) }
+  if (a < 1) return { label: IMPACT_LABELS.low, color: 'bg-up', text: 'text-up', width: Math.max(6, a * 30) }
+  if (a < 5) return { label: IMPACT_LABELS.medium, color: 'bg-amber-400', text: 'text-amber-400', width: 30 + (a - 1) * 10 }
+  return { label: IMPACT_LABELS.high, color: 'bg-down', text: 'text-down', width: Math.min(100, 70 + (a - 5) * 3) }
 }
 
 function useDebounced(value, ms) {
@@ -27,7 +29,39 @@ function useDebounced(value, ms) {
   return v
 }
 
-export function TradeTicket({ stock, owned = 0, onTraded }) {
+const TODAY_KEY = 'memex:lastTradeDay'
+function firstTradeToday() {
+  try {
+    const today = new Date().toDateString()
+    if (localStorage.getItem(TODAY_KEY) === today) return false
+    localStorage.setItem(TODAY_KEY, today)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Which over-the-top reaction a finished trade deserves (null = just the normal confetti).
+async function momentFor({ side, trade, auraBefore, avgCost, symbol }) {
+  if (side === 'buy') {
+    if (trade.aura >= 100_000 || trade.aura >= auraBefore * 0.1) {
+      return { kind: 'moon', sub: `${fmtAura(trade.aura)} aura into Â${symbol}. No brakes.` }
+    }
+    return null
+  }
+  if (avgCost && trade.pricePerShare < avgCost) {
+    const loss = (avgCost - trade.pricePerShare) * trade.shares
+    return { kind: 'skill', sub: `Sold Â${symbol} for a ${fmtAura(loss)} aura loss` }
+  }
+  const points = await cachedHistory(symbol, '24h', 0)
+  const high = Math.max(...points.map((p) => p.price), trade.priceBefore)
+  if (points.length > 2 && trade.priceBefore >= high * 0.995) {
+    return { kind: 'top', sub: `Sold Â${symbol} at the 24h high` }
+  }
+  return null
+}
+
+export function TradeTicket({ stock, owned = 0, avgCost = null, onTraded }) {
   const { user, aura, openAuth, afterTrade } = useStore()
   const [side, setSide] = useState('buy')
   const [input, setInput] = useState('10')
@@ -36,6 +70,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
   const [tradeError, setTradeError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [celebrate, setCelebrate] = useState(null) // { key, text }
+  const [moment, setMoment] = useState(null) // full-screen reaction, see TradeMoment
 
   const shares = Number(input)
   const validShares = Number.isFinite(shares) && shares > 0 && Math.round(shares * 10000) === shares * 10000
@@ -75,8 +110,14 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
     setBusy(true)
     setTradeError(null)
     try {
+      const auraBefore = aura
       const res = side === 'buy' ? await api.buy(stock.symbol, shares) : await api.sell(stock.symbol, shares)
       afterTrade(res)
+      const first = firstTradeToday()
+      momentFor({ side, trade: res.trade, auraBefore, avgCost, symbol: stock.symbol }).then((m) => {
+        if (m) setMoment({ ...m, key: Date.now() })
+        else if (first) setMoment({ kind: 'open', key: Date.now() })
+      })
       setCelebrate({
         key: Date.now(),
         text: side === 'buy' ? `Bought ${fmtShares(shares)} Â${stock.symbol}` : `Sold ${fmtShares(shares)} Â${stock.symbol}`,
@@ -94,6 +135,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
 
   return (
     <Card className="relative p-5">
+      <TradeMoment moment={moment} onClose={() => setMoment(null)} />
       {celebrate && <Confetti key={celebrate.key} Icon={isBuy ? IconRocket : memeLook(stock.symbol).Icon} />}
 
       {/* side switch */}
@@ -196,7 +238,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
             <span className="text-ink-400" title="The estimated percentage change in the meme’s price after this trade.">
               Price impact <IconInfoCircle size={13} className="inline -mt-0.5" />
             </span>
-            <span className={quote ? impact.text : 'text-ink-400'}>{quote ? impact.label : '—'}</span>
+            <span className={quote ? 'meme-text font-medium italic' : 'text-ink-400'}>{quote ? impact.label : '—'}</span>
           </div>
           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-800">
             <div

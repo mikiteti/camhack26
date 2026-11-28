@@ -1,9 +1,10 @@
 // Components for the market (home) page: #7 tape + stats, #8 featured, #6 movers, #3 list.
-import { IconCaretDownFilled, IconSearch, IconCaretUpFilled, IconFlame, IconStar, IconStarFilled, IconTrendingDown, IconTrendingUp } from '@tabler/icons-react'
+import { IconCaretDownFilled, IconNews, IconSearch, IconCaretUpFilled, IconFlame, IconStar, IconStarFilled, IconTrendingDown, IconTrendingUp } from '@tabler/icons-react'
 import { useState } from 'react'
 import { cachedHistory } from '../lib/api.js'
 import { fmtCompact, fmtPrice } from '../lib/format.js'
 import { href, useFlash, usePoll } from '../lib/hooks.js'
+import { headlines } from '../lib/fun.js'
 import { memeLook } from '../lib/memes.js'
 import { Sparkline, withNow } from './charts.jsx'
 import { Card, Change, MemeAvatar, MemeIcon, SectionTitle, Skeleton } from './ui.jsx'
@@ -11,24 +12,49 @@ import { Card, Change, MemeAvatar, MemeIcon, SectionTitle, Skeleton } from './ui
 // ---------- #7 Ticker tape ----------
 export function TickerTape({ stocks }) {
   if (!stocks?.length) return <div className="h-10 border-b border-ink-800" />
-  const items = [...stocks, ...stocks] // doubled so the loop is seamless
+
+  // Fake breaking-news headlines (from real moves) spread evenly between the prices.
+  const news = headlines(stocks)
+  const gap = Math.max(3, Math.floor(stocks.length / Math.max(1, news.length)))
+  const sequence = []
+  stocks.forEach((s, i) => {
+    sequence.push({ type: 'stock', s })
+    const n = news[Math.floor(i / gap)]
+    if ((i + 1) % gap === 0 && n) sequence.push({ type: 'news', n })
+  })
+  const items = [...sequence, ...sequence] // doubled so the loop is seamless
+  const seconds = Math.max(80, stocks.length * 10 + news.length * 20)
+
   return (
     <div className="group relative overflow-hidden border-b border-ink-800 bg-ink-900/60">
       <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-gradient-to-r from-ink-950 to-transparent" />
       <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-gradient-to-l from-ink-950 to-transparent" />
-      <div className="flex w-max animate-tape group-hover:[animation-play-state:paused]" style={{ animationDuration: `${Math.max(80, stocks.length * 10)}s` }}>
-        {items.map((s, i) => (
-          <a
-            key={`${s.symbol}-${i}`}
-            href={href.stock(s.symbol)}
-            className="flex items-center gap-2 px-5 py-2.5 text-sm whitespace-nowrap hover:bg-ink-800/60"
-          >
-            <MemeIcon symbol={s.symbol} size={15} className="text-ink-300" />
-            <span className="font-semibold">Â{s.symbol}</span>
-            <span className="num text-ink-300">{fmtPrice(s.price)}</span>
-            <Change pct={s.changePercent24h} className="text-xs" />
-          </a>
-        ))}
+      <div className="flex w-max animate-tape group-hover:[animation-play-state:paused]" style={{ animationDuration: `${seconds}s` }}>
+        {items.map((item, i) =>
+          item.type === 'news' ? (
+            <a
+              key={`${item.n.id}-${i}`}
+              href={item.n.symbol ? href.stock(item.n.symbol) : undefined}
+              className="flex items-center gap-2 px-5 py-2.5 text-sm whitespace-nowrap hover:bg-ink-800/60"
+            >
+              <span className="inline-flex items-center gap-1 rounded bg-meme-violet px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-ink-950">
+                <IconNews size={11} /> NEWS
+              </span>
+              <span className="meme-text font-medium">{item.n.text}</span>
+            </a>
+          ) : (
+            <a
+              key={`${item.s.symbol}-${i}`}
+              href={href.stock(item.s.symbol)}
+              className="flex items-center gap-2 px-5 py-2.5 text-sm whitespace-nowrap hover:bg-ink-800/60"
+            >
+              <MemeIcon symbol={item.s.symbol} size={15} className="text-ink-300" />
+              <span className="font-semibold">Â{item.s.symbol}</span>
+              <span className="num text-ink-300">{fmtPrice(item.s.price)}</span>
+              <Change pct={item.s.changePercent24h} className="text-xs" />
+            </a>
+          ),
+        )}
       </div>
     </div>
   )
@@ -181,7 +207,7 @@ function MoversColumn({ stocks, icon: Icon, title, subtitle, list, tone, empty }
         {!stocks
           ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)
           : list.length === 0
-            ? <p className="py-6 text-center text-sm text-ink-400">{empty}</p>
+            ? <p className="meme-text py-6 text-center text-sm italic">{empty}</p>
             : list.map((s, i) => (
                 <a
                   key={s.symbol}
