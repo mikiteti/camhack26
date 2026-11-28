@@ -144,3 +144,40 @@ test('net worth history starts where the leaderboard change says and ends at net
     db.close();
   }
 });
+
+test('topping up the leaderboard with new trades gives the same stats as a full rebuild', async () => {
+  const { db } = market();
+  const server = createApp(db).listen(0);
+  await new Promise((r) => server.once('listening', r));
+  const base = `http://localhost:${server.address().port}/api`;
+  try {
+    leaderboardStats(db); // builds the incremental state
+    for (const name of ['dave', 'erin']) {
+      const res = await fetch(`${base}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: name, password: 'secret123' }),
+      });
+      const cookie = res.headers.get('set-cookie').split(';')[0];
+      const trade = (side, symbol, shares) =>
+        fetch(`${base}/stocks/${symbol}/${side}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', cookie },
+          body: JSON.stringify({ shares }),
+        });
+      await trade('buy', 'MEME', 500);
+      await trade('buy', 'VIBE', 300);
+      await trade('sell', 'MEME', 500); // sold out of MEME entirely
+    }
+    const strip = (rows) => rows.map(({ joinedAt, ...r }) => r).sort((a, b) => a.id - b.id);
+    const topped = strip(leaderboardStats(db));
+    const rebuilt = strip(leaderboardStats(db, { fresh: true }));
+    assert.deepEqual(topped, rebuilt);
+    const dave = topped.find((u) => u.username === 'dave');
+    assert.equal(dave.trades, 3);
+    assert.equal(dave.positions, 1);
+  } finally {
+    server.close();
+    db.close();
+  }
+});

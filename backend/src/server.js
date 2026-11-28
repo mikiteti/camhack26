@@ -2,6 +2,8 @@ import { config } from './config.js';
 import { openDb } from './db.js';
 import { seed } from './seed.js';
 import { createApp } from './app.js';
+import { leaderboardStats } from './leaderboard.js';
+import { priceIndex } from './prices.js';
 
 const db = openDb();
 const added = seed(db);
@@ -12,6 +14,11 @@ setInterval(() => db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(ne
 
 const server = createApp(db).listen(config.port, () => {
   console.log(`Meme exchange backend listening on http://localhost:${config.port}`);
+  // Build the leaderboard and price caches now, so the first visitor doesn't wait for them.
+  const t = performance.now();
+  leaderboardStats(db);
+  priceIndex(db);
+  console.log(`Caches warmed in ${Math.round(performance.now() - t)} ms`);
 });
 
 for (const sig of ['SIGINT', 'SIGTERM']) {

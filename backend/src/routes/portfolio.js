@@ -21,6 +21,26 @@ export function portfolioRoutes(db) {
   //   ?sort=netWorth|change24h|change7d|returnPct|trades|volume|bestPick  &order=desc|asc
   //   &bots=0|1 (default 0: simulated traders are hidden)  &limit=50 (max 200)  &offset=0
   const stats = cachedLeaderboard(db);
+  // Sorted lists are reused until the stats refresh, instead of sorting 2,000 rows per request.
+  const sortedCache = new WeakMap(); // stats rows -> Map(key -> { rows, indexOf })
+  const ranked = (sort, asc, bots) => {
+    const rows = stats();
+    let byKey = sortedCache.get(rows);
+    if (!byKey) sortedCache.set(rows, (byKey = new Map()));
+    const cacheKey = `${sort}:${asc}:${bots}`;
+    let hit = byKey.get(cacheKey);
+    if (!hit) {
+      const key = SORTS[sort];
+      const list = rows
+        .filter((u) => bots || !u.isBot)
+        .sort((a, b) => (asc ? key(a) - key(b) : key(b) - key(a)) || b.netWorth - a.netWorth || a.id - b.id);
+      hit = { rows: list, indexOf: new Map(list.map((u, i) => [u.id, i])) };
+      byKey.set(cacheKey, hit);
+    }
+    return hit;
+  };
+  const publicRow = ({ id, ...u }, i, meId) => ({ rank: i + 1, ...u, isMe: id === meId });
+
   r.get('/leaderboard', (req, res) => {
     const sort = String(req.query.sort ?? 'netWorth');
     if (!SORTS[sort]) return res.status(400).json({ error: `sort must be one of ${Object.keys(SORTS).join(', ')}` });
@@ -29,19 +49,17 @@ export function portfolioRoutes(db) {
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
     const offset = Math.max(Number(req.query.offset) || 0, 0);
 
-    const key = SORTS[sort];
-    const ranked = stats()
-      .filter((u) => bots || !u.isBot)
-      .sort((a, b) => (asc ? key(a) - key(b) : key(b) - key(a)) || b.netWorth - a.netWorth || a.id - b.id)
-      .map(({ id, ...u }, i) => ({ rank: i + 1, ...u, isMe: id === req.user?.id }));
+    const list = ranked(sort, asc, bots);
+    const meId = req.user?.id;
+    const myIndex = list.indexOf.get(meId);
     res.json({
       sort,
       order: asc ? 'asc' : 'desc',
       bots,
-      total: ranked.length,
-      leaderboard: ranked.slice(offset, offset + limit),
+      total: list.rows.length,
+      leaderboard: list.rows.slice(offset, offset + limit).map((u, i) => publicRow(u, offset + i, meId)),
       // Your own row, so the page can show where you stand even off the first page.
-      me: ranked.find((u) => u.isMe) ?? null,
+      me: myIndex == null ? null : publicRow(list.rows[myIndex], myIndex, meId),
     });
   });
 
@@ -53,27 +71,36 @@ export function portfolioRoutes(db) {
     const u = findUser.get(String(req.params.username));
     if (!u) return res.status(404).json({ error: 'No user with that name' });
     // Rank by net worth among people (bots are ranked among everyone).
-    const ranked = stats()
-      .filter((x) => u.is_bot || !x.isBot)
-      .sort((a, b) => b.netWorth - a.netWorth || a.id - b.id);
-    const i = ranked.findIndex((x) => x.id === u.id);
-    const { id, ...row } = ranked[i] ?? {};
+    const list = ranked('netWorth', false, !!u.is_bot);
+    const i = list.indexOf.get(u.id) ?? -1;
+    const { id, ...row } = list.rows[i] ?? {};
     const counts = sideCounts.get(u.id);
     res.json({
       user: { username: u.username, isBot: !!u.is_bot, isMe: u.id === req.user?.id, joinedAt: u.created_at },
-      stats: { ...row, rank: i + 1, of: ranked.length, buys: counts.buys ?? 0, sells: counts.sells ?? 0 },
+      stats: { ...row, rank: i + 1, of: list.rows.length, buys: counts.buys ?? 0, sells: counts.sells ?? 0 },
       portfolio: portfolioOf(db, u.id),
       trades: tradesOf(db, u.id, 20),
     });
   });
 
+  const historyCache = new Map(); // `${userId}:${range}` -> { lastTrade, at, points }
+  const lastTradeOf = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM trades WHERE user_id = ?');
   // Net worth over time, for charts. ?range=1h|24h|7d|30d|all (default 24h)
   r.get('/users/:username/networth', (req, res) => {
     const u = findUser.get(String(req.params.username));
     if (!u) return res.status(404).json({ error: 'No user with that name' });
     const range = String(req.query.range ?? '24h');
     if (!(range in RANGES)) return res.status(400).json({ error: `range must be one of ${Object.keys(RANGES).join(', ')}` });
-    res.json({ username: u.username, range, points: netWorthHistory(db, u.id, range) });
+    // Shared for 5 s per user and range, or until that user trades, so many viewers cost one replay.
+    const cacheKey = `${u.id}:${range}`;
+    const lastTrade = lastTradeOf.get(u.id).id;
+    let hit = historyCache.get(cacheKey);
+    if (!hit || hit.lastTrade !== lastTrade || Date.now() - hit.at > 5000) {
+      if (historyCache.size > 5000) historyCache.clear();
+      hit = { lastTrade, at: Date.now(), points: netWorthHistory(db, u.id, range) };
+      historyCache.set(cacheKey, hit);
+    }
+    res.json({ username: u.username, range, points: hit.points });
   });
 
   return r;

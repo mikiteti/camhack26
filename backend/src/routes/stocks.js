@@ -31,9 +31,17 @@ export function stockRoutes(db) {
   };
 
   // List every stock with its current price and 24h change.
+  // Every open page polls this, so the answer is shared until a trade happens (a new price point)
+  // or 5 s pass (so the 24h reference keeps sliding).
+  const lastPricePoint = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM price_history');
+  let listCache = null;
   r.get('/', (_req, res) => {
-    const stocks = db.prepare(`SELECT *, ${HELD} FROM stocks ORDER BY symbol`).all();
-    res.json({ stocks: stocks.map((s) => publicStock(s, price24hAgo(s.id))) });
+    const key = lastPricePoint.get().id;
+    if (!listCache || listCache.key !== key || Date.now() - listCache.at > 5000) {
+      const stocks = db.prepare(`SELECT *, ${HELD} FROM stocks ORDER BY symbol`).all();
+      listCache = { key, at: Date.now(), body: JSON.stringify({ stocks: stocks.map((s) => publicStock(s, price24hAgo(s.id))) }) };
+    }
+    res.type('json').send(listCache.body);
   });
 
   r.get('/:symbol', (req, res) => {
