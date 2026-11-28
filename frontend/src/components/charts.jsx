@@ -296,8 +296,18 @@ export function PriceChart({
             {fmt.format(model.t0)}
           </text>
           <text x={width - pad.r} y={height - 8} textAnchor="end" className="num fill-ink-400 text-[10px]">
-            {live ? 'now' : fmt.format(endTime)}
+            {live || domain ? 'now' : fmt.format(endTime)}
           </text>
+          {!live && (
+            <text
+              x={Math.min(Math.max(model.xy.at(-1)[0], pad.l + 50), width - pad.r - 50)}
+              y={pad.t - 10}
+              textAnchor="middle"
+              className="num fill-ink-200 text-[10px]"
+            >
+              {fmt.format(endTime)}
+            </text>
+          )}
 
           {hv != null && (
             <g pointerEvents="none">
