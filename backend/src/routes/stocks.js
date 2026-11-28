@@ -95,11 +95,12 @@ export function stockRoutes(db) {
 
       db.prepare('UPDATE users SET aura = aura - ? WHERE id = ?').run(q.aura, req.user.id);
       db.prepare(`
-        INSERT INTO holdings (user_id, stock_id, shares, cost_basis) VALUES (?, ?, ?, ?)
+        INSERT INTO holdings (user_id, stock_id, shares, cost_basis, entry_basis) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (user_id, stock_id) DO UPDATE SET
           shares = shares + excluded.shares,
           cost_basis = cost_basis + excluded.cost_basis,
-          updated_at = datetime('now')`).run(req.user.id, fresh.id, shares, q.aura);
+          entry_basis = COALESCE(entry_basis, 0) + excluded.entry_basis,
+          updated_at = datetime('now')`).run(req.user.id, fresh.id, shares, q.aura, shares * q.priceBefore);
       return applyTrade(db, req.user.id, fresh, q);
     });
     res.json(result);
@@ -113,7 +114,7 @@ export function stockRoutes(db) {
     const result = transaction(db, () => {
       const fresh = getStock.get(stock.symbol);
       const holding = db
-        .prepare('SELECT shares, cost_basis FROM holdings WHERE user_id = ? AND stock_id = ?')
+        .prepare('SELECT shares, cost_basis, entry_basis FROM holdings WHERE user_id = ? AND stock_id = ?')
         .get(req.user.id, fresh.id);
       const owned = holding?.shares ?? 0;
       if (shares > owned + 1e-9) throw new AmmError(`You only own ${round(owned)} shares of ${fresh.symbol}`);
@@ -124,12 +125,13 @@ export function stockRoutes(db) {
       if (remaining <= 1e-9) {
         db.prepare('DELETE FROM holdings WHERE user_id = ? AND stock_id = ?').run(req.user.id, fresh.id);
       } else {
-        // Reduce cost basis proportionally so average cost per share stays the same.
+        // Reduce both bases proportionally so the average per share stays the same.
         db.prepare(`
-          UPDATE holdings SET shares = ?, cost_basis = ?, updated_at = datetime('now')
+          UPDATE holdings SET shares = ?, cost_basis = ?, entry_basis = ?, updated_at = datetime('now')
           WHERE user_id = ? AND stock_id = ?`).run(
           remaining,
           holding.cost_basis * (remaining / owned),
+          (holding.entry_basis ?? 0) * (remaining / owned),
           req.user.id,
           fresh.id,
         );

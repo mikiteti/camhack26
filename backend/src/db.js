@@ -39,7 +39,8 @@ CREATE TABLE IF NOT EXISTS holdings (
   user_id    INTEGER NOT NULL REFERENCES users(id)  ON DELETE CASCADE,
   stock_id   INTEGER NOT NULL REFERENCES stocks(id) ON DELETE CASCADE,
   shares     REAL    NOT NULL DEFAULT 0 CHECK (shares >= 0),
-  cost_basis REAL    NOT NULL DEFAULT 0, -- total aura spent on the shares currently held
+  cost_basis REAL    NOT NULL DEFAULT 0, -- total aura spent on the shares currently held (fees and slippage included)
+  entry_basis REAL,                       -- market price at each buy x shares: what the shares were worth when bought
   updated_at TEXT    NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (user_id, stock_id)
 );
@@ -118,6 +119,40 @@ export function openDb(dbPath = config.dbPath) {
 function migrate(db) {
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!userCols.includes('is_bot')) db.exec('ALTER TABLE users ADD COLUMN is_bot INTEGER NOT NULL DEFAULT 0');
+  const holdingCols = db.prepare('PRAGMA table_info(holdings)').all().map((c) => c.name);
+  if (!holdingCols.includes('entry_basis')) db.exec('ALTER TABLE holdings ADD COLUMN entry_basis REAL');
+  backfillEntryBasis(db);
+}
+
+// Holdings from before entry_basis existed: rebuild it by replaying the trade log. Each buy is
+// valued at the market price just before it (the previous trade's price, or the listing price).
+export function backfillEntryBasis(db) {
+  const missing = db.prepare('SELECT user_id, stock_id FROM holdings WHERE entry_basis IS NULL').all();
+  if (!missing.length) return;
+  const wanted = new Set(missing.map((h) => `${h.user_id}:${h.stock_id}`));
+  const lastPrice = new Map(db.prepare('SELECT id, starting_price FROM stocks').all().map((s) => [s.id, s.starting_price]));
+  const pos = new Map();
+  for (const t of db.prepare('SELECT user_id, stock_id, side, shares, price_after FROM trades ORDER BY id').iterate()) {
+    const key = `${t.user_id}:${t.stock_id}`;
+    if (wanted.has(key)) {
+      const p = pos.get(key) ?? { shares: 0, basis: 0 };
+      if (t.side === 'buy') {
+        p.basis += t.shares * lastPrice.get(t.stock_id);
+        p.shares += t.shares;
+      } else {
+        const remaining = p.shares - t.shares;
+        p.basis = remaining > 1e-9 ? p.basis * (remaining / p.shares) : 0;
+        p.shares = Math.max(0, remaining);
+      }
+      pos.set(key, p);
+    }
+    lastPrice.set(t.stock_id, t.price_after);
+  }
+  const update = db.prepare('UPDATE holdings SET entry_basis = ? WHERE user_id = ? AND stock_id = ?');
+  for (const h of missing) {
+    const p = pos.get(`${h.user_id}:${h.stock_id}`);
+    update.run(p?.basis ?? 0, h.user_id, h.stock_id);
+  }
 }
 
 // Run fn inside a transaction; roll back if it throws.
