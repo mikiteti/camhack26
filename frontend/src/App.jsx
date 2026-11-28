@@ -6,7 +6,7 @@ import { useRoute } from './lib/hooks.js'
 import { StoreProvider, useStore } from './lib/store.jsx'
 import { LeaderboardPage } from './pages/LeaderboardPage.jsx'
 import { MarketPage } from './pages/MarketPage.jsx'
-import { PortfolioPage } from './pages/PortfolioPage.jsx'
+import { PortfolioPage, UserPage } from './pages/PortfolioPage.jsx'
 import { SocialPage } from './components/social.jsx'
 import { GamePage } from './pages/GamePage.jsx'
 import { LevelUpOverlay } from './components/game.jsx'
@@ -19,8 +19,8 @@ function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0)
     document.title =
-      route.page === 'stock' ? `${route.symbol} · MemeX` : route.page === 'portfolio' ? 'Portfolio · MemeX' : route.page === 'leaderboard' ? 'Leaderboard · MemeX' : route.page === 'friends' ? 'Friends · MemeX' : route.page === 'play' ? 'Play · MemeX' : 'MemeX · Meme Exchange'
-  }, [route.page, route.symbol])
+      route.page === 'stock' ? `${route.symbol} · MemeX` : route.page === 'portfolio' ? 'Portfolio · MemeX' : route.page === 'user' ? `@${route.username} · MemeX` : route.page === 'leaderboard' ? 'Leaderboard · MemeX' : route.page === 'friends' ? 'Friends · MemeX' : route.page === 'play' ? 'Play · MemeX' : 'MemeX · Meme Exchange'
+  }, [route.page, route.symbol, route.username])
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -31,6 +31,8 @@ function Shell() {
           <StockPage key={route.symbol} symbol={route.symbol} />
         ) : route.page === 'portfolio' ? (
           <PortfolioPage />
+        ) : route.page === 'user' ? (
+          <UserPage key={route.username} username={route.username} />
         ) : route.page === 'leaderboard' ? (
           <LeaderboardPage />
         ) : route.page === 'friends' ? (

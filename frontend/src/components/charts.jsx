@@ -87,8 +87,8 @@ const timeFmt = (range) =>
     ? { hour: '2-digit', minute: '2-digit' }
     : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
-// Big interactive chart for the stock page. Hover/touch shows a crosshair.
-export function PriceChart({ points, range, height = 320 }) {
+// Big interactive chart (stock prices, net worth). Hover/touch shows a crosshair.
+export function PriceChart({ points, range, height = 320, format = fmtPrice, axisFormat = format }) {
   const id = useId()
   const [wrapRef, width] = useWidth()
   const [hover, setHover] = useState(null)
@@ -139,7 +139,7 @@ export function PriceChart({ points, range, height = 320 }) {
             <g key={p}>
               <line x1={pad.l} x2={width - pad.r} y1={model.y(p)} y2={model.y(p)} stroke="rgb(149 186 149 / 0.08)" />
               <text x={width - pad.r + 8} y={model.y(p) + 4} className="num fill-ink-400 text-[10px]">
-                {fmtPrice(p)}
+                {axisFormat(p)}
               </text>
             </g>
           ))}
@@ -182,7 +182,7 @@ export function PriceChart({ points, range, height = 320 }) {
           className="pointer-events-none absolute top-0 -translate-x-1/2 rounded-lg bg-ink-800 px-2.5 py-1.5 text-center ring-1 ring-ink-600"
           style={{ left: Math.min(Math.max(model.xy[hover][0], 60), width - 60) }}
         >
-          <div className="num text-sm font-semibold">{fmtPrice(points[hover].price)}</div>
+          <div className="num text-sm font-semibold">{format(points[hover].price)}</div>
           <div className="num text-[10px] text-ink-400">
             {hover === points.length - 1 ? 'now' : fmt.format(new Date(points[hover].time))}
           </div>

@@ -111,3 +111,36 @@ test('pumping a pool you own shows no paper gain', async () => {
     db.close();
   }
 });
+
+test('net worth history starts where the leaderboard change says and ends at net worth now', async () => {
+  const { db } = market();
+  const server = createApp(db).listen(0);
+  await new Promise((r) => server.once('listening', r));
+  const get = async (path) => {
+    const res = await fetch(`http://localhost:${server.address().port}/api${path}`);
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    const alice = leaderboardStats(db).find((u) => u.username === 'alice');
+    const day = (await get('/users/alice/networth?range=24h')).body.points;
+    assert.ok(Math.abs(day.at(-1).value - alice.netWorth) < 0.02);
+    assert.ok(Math.abs(day.at(-1).value - day[0].value - alice.change24h) < 0.02);
+    const week = (await get('/users/alice/networth?range=7d')).body.points;
+    assert.equal(week[0].value, START);
+    // Carol joined an hour ago and never traded: a flat line.
+    const carol = (await get('/users/carol/networth?range=all')).body.points;
+    assert.equal(carol[0].value, carol.at(-1).value);
+
+    const profile = (await get('/users/alice')).body;
+    assert.equal(profile.portfolio.holdings[0].symbol, 'MEME');
+    assert.equal(profile.trades.length, 1);
+    assert.equal(profile.stats.rank, 1);
+    assert.equal(profile.stats.buys, 1);
+    assert.equal(profile.user.isMe, false);
+    assert.equal((await get('/users/nobody')).status, 404);
+    assert.equal((await get('/users/alice/networth?range=1y')).status, 400);
+  } finally {
+    server.close();
+    db.close();
+  }
+});

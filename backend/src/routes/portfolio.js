@@ -3,58 +3,18 @@ import { requireAuth } from '../auth.js';
 import { liquidationValue, round, spotPrice } from '../amm.js';
 import { config } from '../config.js';
 import { cachedLeaderboard, SORTS } from '../leaderboard.js';
+import { netWorthHistory, RANGES } from '../networth.js';
 
 export function portfolioRoutes(db) {
   const r = Router();
 
   // The logged-in user's aura, holdings and total value.
-  r.get('/portfolio', requireAuth, (req, res) => {
-    const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(req.user.id);
-    const rows = db
-      .prepare(`
-        SELECT h.shares, h.cost_basis, h.entry_basis, s.symbol, s.name, s.aura_reserve, s.share_reserve
-        FROM holdings h JOIN stocks s ON s.id = h.stock_id
-        WHERE h.user_id = ? ORDER BY s.symbol`)
-      .all(req.user.id);
-    const holdings = rows.map((h) => {
-      const price = spotPrice(h);
-      const value = price * h.shares;
-      const sellValue = liquidationValue(h, h.shares, config.tradeFee);
-      return {
-        symbol: h.symbol,
-        name: h.name,
-        shares: round(h.shares),
-        price: round(price),
-        value: round(value, 2), // at the current price
-        sellValue: round(sellValue, 2), // what selling it all now would pay, after fee and slippage
-        // Gains are measured from the market price when you bought, so a stock that has gone
-        // up since then shows green. Fees and slippage are reported separately.
-        avgCost: round(h.entry_basis / h.shares),
-        profit: round(value - h.entry_basis, 2),
-        avgPaid: round(h.cost_basis / h.shares),
-        feesPaid: round(h.cost_basis - h.entry_basis, 2),
-      };
-    });
-    // Net worth counts holdings at what they'd actually sell for.
-    const holdingsValue = holdings.reduce((sum, h) => sum + h.sellValue, 0);
-    res.json({
-      aura: round(aura, 2),
-      holdingsValue: round(holdingsValue, 2),
-      netWorth: round(aura + holdingsValue, 2),
-      holdings,
-    });
-  });
+  r.get('/portfolio', requireAuth, (req, res) => res.json(portfolioOf(db, req.user.id)));
 
   // The logged-in user's recent trades. ?limit=50
   r.get('/trades', requireAuth, (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
-    const trades = db
-      .prepare(`
-        SELECT t.id, s.symbol, t.side, t.shares, t.aura_amount, t.price_per_share, t.price_after, t.created_at
-        FROM trades t JOIN stocks s ON s.id = t.stock_id
-        WHERE t.user_id = ? ORDER BY t.id DESC LIMIT ?`)
-      .all(req.user.id, limit);
-    res.json({ trades });
+    res.json({ trades: tradesOf(db, req.user.id, limit) });
   });
 
   // Everyone ranked by a chosen metric. See docs/API.md for the parameters.
@@ -85,5 +45,82 @@ export function portfolioRoutes(db) {
     });
   });
 
+  // Anyone's portfolio is public: stats, holdings and recent trades, like your own page.
+  const findUser = db.prepare('SELECT id, username, is_bot, created_at FROM users WHERE username = ?');
+  const sideCounts = db.prepare(`
+    SELECT SUM(side = 'buy') AS buys, SUM(side = 'sell') AS sells FROM trades WHERE user_id = ?`);
+  r.get('/users/:username', (req, res) => {
+    const u = findUser.get(String(req.params.username));
+    if (!u) return res.status(404).json({ error: 'No user with that name' });
+    // Rank by net worth among people (bots are ranked among everyone).
+    const ranked = stats()
+      .filter((x) => u.is_bot || !x.isBot)
+      .sort((a, b) => b.netWorth - a.netWorth || a.id - b.id);
+    const i = ranked.findIndex((x) => x.id === u.id);
+    const { id, ...row } = ranked[i] ?? {};
+    const counts = sideCounts.get(u.id);
+    res.json({
+      user: { username: u.username, isBot: !!u.is_bot, isMe: u.id === req.user?.id, joinedAt: u.created_at },
+      stats: { ...row, rank: i + 1, of: ranked.length, buys: counts.buys ?? 0, sells: counts.sells ?? 0 },
+      portfolio: portfolioOf(db, u.id),
+      trades: tradesOf(db, u.id, 20),
+    });
+  });
+
+  // Net worth over time, for charts. ?range=1h|24h|7d|30d|all (default 24h)
+  r.get('/users/:username/networth', (req, res) => {
+    const u = findUser.get(String(req.params.username));
+    if (!u) return res.status(404).json({ error: 'No user with that name' });
+    const range = String(req.query.range ?? '24h');
+    if (!(range in RANGES)) return res.status(400).json({ error: `range must be one of ${Object.keys(RANGES).join(', ')}` });
+    res.json({ username: u.username, range, points: netWorthHistory(db, u.id, range) });
+  });
+
   return r;
+}
+
+// A user's aura, holdings and total value. Net worth counts holdings at what they'd actually sell for.
+export function portfolioOf(db, userId) {
+  const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(userId);
+  const rows = db
+    .prepare(`
+      SELECT h.shares, h.cost_basis, h.entry_basis, s.symbol, s.name, s.aura_reserve, s.share_reserve
+      FROM holdings h JOIN stocks s ON s.id = h.stock_id
+      WHERE h.user_id = ? ORDER BY s.symbol`)
+    .all(userId);
+  const holdings = rows.map((h) => {
+    const price = spotPrice(h);
+    const value = price * h.shares;
+    const sellValue = liquidationValue(h, h.shares, config.tradeFee);
+    return {
+      symbol: h.symbol,
+      name: h.name,
+      shares: round(h.shares),
+      price: round(price),
+      value: round(value, 2), // at the current price
+      sellValue: round(sellValue, 2), // what selling it all now would pay, after fee and slippage
+      // Gains are measured from the market price when you bought, so a stock that has gone
+      // up since then shows green. Fees and slippage are reported separately.
+      avgCost: round(h.entry_basis / h.shares),
+      profit: round(value - h.entry_basis, 2),
+      avgPaid: round(h.cost_basis / h.shares),
+      feesPaid: round(h.cost_basis - h.entry_basis, 2),
+    };
+  });
+  const holdingsValue = holdings.reduce((sum, h) => sum + h.sellValue, 0);
+  return {
+    aura: round(aura, 2),
+    holdingsValue: round(holdingsValue, 2),
+    netWorth: round(aura + holdingsValue, 2),
+    holdings,
+  };
+}
+
+function tradesOf(db, userId, limit) {
+  return db
+    .prepare(`
+      SELECT t.id, s.symbol, t.side, t.shares, t.aura_amount, t.price_per_share, t.price_after, t.created_at
+      FROM trades t JOIN stocks s ON s.id = t.stock_id
+      WHERE t.user_id = ? ORDER BY t.id DESC LIMIT ?`)
+    .all(userId, limit);
 }

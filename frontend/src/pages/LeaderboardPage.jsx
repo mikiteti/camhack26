@@ -215,7 +215,9 @@ function Trader({ u }) {
       <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink-800 text-xs font-semibold uppercase ring-1 ring-ink-600">
         {u.username[0]}
       </span>
-      <span className="truncate font-medium">@{u.username}</span>
+      <a href={href.user(u.username)} className="truncate font-medium hover:text-accent hover:underline">
+        @{u.username}
+      </a>
       {u.isMe && <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-ink-950">YOU</span>}
       {u.isBot && <IconRobot size={14} className="shrink-0 text-ink-400" aria-label="bot" />}
     </span>
