@@ -35,6 +35,8 @@ services:
       DB_PATH: /app/data/exchange.db
       BOT_TPS: ${BOT_TPS:-0.2}
       BOT_FLAT: ${BOT_FLAT:-false}
+      # most of the short limits (shared short reserve, per-meme caps) bots may use; 0 = no bot shorts
+      BOT_SHORT_SHARE: ${BOT_SHORT_SHARE:-0.5}
     volumes:
       - ./backend:/app
       - backend-node-modules:/app/node_modules

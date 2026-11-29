@@ -37,6 +37,9 @@ export const LIVE_DEFAULTS = {
   log: console.log,
   verbose: false, // log every trade
   statsSeconds: 60, // how often to print a summary line (0 = never)
+  // Most of the short-selling limits the bots may use together (the shared short reserve and each
+  // meme's short-interest caps), so real players can always still short. 0 = bots never short.
+  shortShare: 0.5,
 };
 
 export const MAX_TPS = 200;
@@ -303,6 +306,27 @@ export function createLiveBots(db, options = {}) {
   let window = { trades: 0, buys: 0, sells: 0, shorts: 0, covers: 0, volume: 0, since: 0 };
   const MAX_SHORTS_PER_BOT = 2;
   const MAX_SHORT_AURA = Math.min(10_000, config.shortMaxPositionAura); // bots keep their shorts small
+  // How much of the short limits bots use right now: the shared reserve overall, and on one meme.
+  const botShortUse = db.prepare(`
+    SELECT (SELECT aura FROM short_reserve WHERE id = 1) AS reserve,
+      COALESCE(SUM(p.escrow), 0) AS escrow,
+      COALESCE(SUM(CASE WHEN p.stock_id = ? THEN p.collateral END), 0) AS memeAura,
+      COUNT(CASE WHEN p.stock_id = ? THEN 1 END) AS memePositions,
+      COALESCE(SUM(CASE WHEN p.stock_id = ? THEN p.shares END), 0) AS memeShares
+    FROM short_positions p JOIN users u ON u.id = p.user_id WHERE p.status = 'OPEN' AND u.is_bot = 1`);
+  // Would one more bot short (about `aura` of collateral and escrow) stay inside the bots' share?
+  const botsMayShort = (pool, shares, aura) => {
+    const share = opts.shortShare;
+    if (!(share > 0)) return false;
+    const u = botShortUse.get(pool.id, pool.id, pool.id);
+    return (
+      u.reserve != null &&
+      u.escrow + aura <= share * u.reserve &&
+      u.memeAura + aura <= share * config.shortMaxMemeAura &&
+      u.memePositions + 1 <= Math.floor(share * config.shortMaxMemePositions) &&
+      u.memeShares + shares <= share * config.shortMaxMemeShare * pool.share_reserve
+    );
+  };
 
   // Tries to make one trade; returns true if it did, or a short to open or cover (which runs in
   // its own transaction afterwards, because shorts.js opens one itself). Runs inside a transaction.
@@ -381,6 +405,7 @@ export function createLiveBots(db, options = {}) {
       if (amount < 100) return false;
       const shares = Math.min(floor4(amount / p), maxTradeShares(pool));
       if (!(shares >= 0.0001)) return false;
+      if (!botsMayShort(pool, shares, shares * p)) return false; // leave room for real players
       return { open: st, shares };
     }
     let shares;
@@ -539,6 +564,8 @@ const HELP = `Keep the bots trading in real time with realistic trades, next to 
   --tps N        trades per second across all bots together, as a daily average
                  (default: BOT_TPS, else ${LIVE_DEFAULTS.tps}; 1 = 86,400 trades a day). Max ${MAX_TPS}.
   --flat         same rate all day instead of busier evenings and quieter nights
+  --short-share F  most of the short limits (short reserve, per-meme caps) all bots together
+                 may use, 0 to 1 (default: BOT_SHORT_SHARE, else ${LIVE_DEFAULTS.shortShare}); 0 = no bot shorts
   --seed N       random seed for the market's moods (bots' personalities never change)
   --verbose      log every trade
   --quiet        no summary line every minute
@@ -552,6 +579,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === '--help' || a === '-h') out.help = true;
     else if (a === '--flat') out.flat = true;
+    else if (a === '--short-share') out.shortShare = Number(argv[++i]);
     else if (a === '--verbose') out.verbose = true;
     else if (a === '--quiet') out.statsSeconds = 0;
     else if (a === '--tps' || a === '--seed') out[a.slice(2)] = Number(argv[++i]);
@@ -569,6 +597,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
   args.tps ??= process.env.BOT_TPS != null && process.env.BOT_TPS !== '' ? Number(process.env.BOT_TPS) : LIVE_DEFAULTS.tps;
   if (process.env.BOT_FLAT === 'true') args.flat = true;
+  if (args.shortShare == null && process.env.BOT_SHORT_SHARE) args.shortShare = Number(process.env.BOT_SHORT_SHARE);
+  if (args.shortShare != null && !(args.shortShare >= 0 && args.shortShare <= 1)) {
+    console.error(`--short-share must be between 0 and 1 (got ${args.shortShare})`);
+    process.exit(1);
+  }
   if (!(args.tps > 0 && args.tps <= MAX_TPS)) {
     console.error(`--tps must be a number above 0 and at most ${MAX_TPS} (got ${args.tps})`);
     process.exit(1);

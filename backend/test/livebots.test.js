@@ -66,3 +66,18 @@ test('live bots refuse to start without bots or with a silly rate', () => {
   assert.throws(() => createLiveBots(db, { tps: 1, log: () => {} }), /no bots/);
   assert.throws(() => createLiveBots(db, { tps: 0, log: () => {} }), /tps/);
 });
+
+test('bots leave room under the short limits for real players', () => {
+  const db = openDb(':memory:');
+  seed(db);
+  simulate(db, { bots: 300, days: 3, trades: 4_000, seed: 4 });
+  const live = createLiveBots(db, { tps: 10, flat: true, seed: 3, shortShare: 0.02, log: () => {} });
+  run(live, Date.now(), 30 * 60);
+  const { escrow } = db.prepare("SELECT COALESCE(SUM(escrow), 0) AS escrow FROM short_positions WHERE status = 'OPEN'").get();
+  const { aura: reserve } = db.prepare('SELECT aura FROM short_reserve WHERE id = 1').get();
+  assert.ok(escrow <= 0.02 * reserve + 1e-6, `bots use ${escrow} of a ${reserve} reserve`);
+
+  const none = createLiveBots(db, { tps: 4, flat: true, seed: 2, shortShare: 0, log: () => {} });
+  run(none, Date.now(), 10 * 60);
+  assert.equal(none.stats.shorts, 0);
+});
