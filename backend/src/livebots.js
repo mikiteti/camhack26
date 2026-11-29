@@ -29,7 +29,8 @@ import { quoteBuy, sharesForAura, round } from './amm.js';
 import { isRetired } from './retiredStocks.js';
 import { maxOpenShorts, shortFractionFor } from './shortMix.js';
 import { buyShares, sellShares, maxTradeShares } from './trade.js';
-import { closeShort, maintainShortsForStock, openShort } from './shorts.js';
+import { closeShort, maintainShortsForStock, openShort, runShortMaintenance } from './shorts.js';
+import { shiftTime } from './advance.js';
 
 export const LIVE_DEFAULTS = {
   tps: 0.2, // trades per second across all bots, as a daily average
@@ -580,6 +581,39 @@ export function createLiveBots(db, options = {}) {
   };
 }
 
+// Fills in the last `days` days with live-bot trading, as if the bots had been running all along.
+// Every timestamp in the database first moves `days` days into the past (like simulate --advance),
+// then the live bots run on a simulated clock from then until now, through exactly the same code
+// as live trading: trades, shorts, expiries and liquidations all get their simulated times.
+// Stop the live bots first; restart the server afterwards so its caches start fresh.
+export function backfillLiveBots(db, { days, ...options }) {
+  if (!(days > 0 && days <= 60)) throw new Error('days must be between 0 and 60');
+  const end = Date.now();
+  const start = end - Math.round(days * DAY);
+  transaction(db, () => shiftTime(db, days));
+  const realNow = Date.now;
+  let clock = start;
+  Date.now = () => clock;
+  try {
+    const live = createLiveBots(db, { statsSeconds: 0, ...options });
+    let nextMaintenance = start;
+    for (let t = start; t < end; t = Math.min(live.nextAt(), end)) {
+      clock = t;
+      if (t >= nextMaintenance) {
+        runShortMaintenance(db, t, () => {}); // shorts expire on time even on memes nobody trades
+        nextMaintenance = t + MIN;
+      }
+      live.runDue(t);
+    }
+    clock = end;
+    runShortMaintenance(db, end, () => {});
+    live.stop();
+    return { seed: live.seed, from: new Date(start).toISOString(), to: new Date(end).toISOString(), stats: { ...live.stats } };
+  } finally {
+    Date.now = realNow;
+  }
+}
+
 // ---------------------------------------------------------------- command line
 
 const HELP = `Keep the bots trading in real time with realistic trades, next to real players.
@@ -595,6 +629,9 @@ const HELP = `Keep the bots trading in real time with realistic trades, next to 
   --seed N       random seed for the market's moods (bots' personalities never change)
   --verbose      log every trade
   --quiet        no summary line every minute
+  --backfill D   instead of running live: move all history D days into the past, then fill those
+                 D days with bot trading at --tps on a simulated clock, and exit (stop the live
+                 bots first, back up the database, and restart the server afterwards)
 
 Uses DB_PATH like the server (default ./data/exchange.db), so run it against the same
 database the server uses. Needs bots: run \`npm run simulate\` once first. Stop with Ctrl+C.`;
@@ -607,6 +644,7 @@ function parseArgs(argv) {
     else if (a === '--flat') out.flat = true;
     else if (a === '--short-share') out.shortShare = Number(argv[++i]);
     else if (a === '--verbose') out.verbose = true;
+    else if (a === '--backfill') out.backfill = Number(String(argv[++i]).replace(/d$/, ''));
     else if (a === '--quiet') out.statsSeconds = 0;
     else if (a === '--tps' || a === '--seed') out[a.slice(2)] = Number(argv[++i]);
     else if (a.startsWith('--tps=')) out.tps = Number(a.slice(6));
@@ -633,6 +671,21 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(1);
   }
   const db = openDb();
+  if (args.backfill != null) {
+    const { backfill, ...opts } = args;
+    const t0 = Date.now();
+    try {
+      const r = backfillLiveBots(db, { days: backfill, ...opts });
+      const s = r.stats;
+      console.log(`Backfilled ${backfill} days (${r.from} → ${r.to}) in ${((Date.now() - t0) / 1000).toFixed(1)}s, seed ${r.seed}`);
+      console.log(`  ${s.trades} trades (${s.buys} buys, ${s.sells} sells), ${s.shorts} shorts, ${s.covers} covers, Â${Math.round(s.volume).toLocaleString('en-GB')} traded`);
+    } catch (err) {
+      console.error(err.message);
+      process.exit(1);
+    }
+    db.close();
+    process.exit(0);
+  }
   let live;
   try {
     live = createLiveBots(db, args);
