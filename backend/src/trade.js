@@ -5,6 +5,10 @@ import { config } from './config.js';
 import { quoteBuy, quoteSell, round, AmmError } from './amm.js';
 import { liquidateShorts, moveMarket } from './shorts.js';
 
+// Same format as SQLite's datetime('now'). Times come from Date.now(), so a backfill can run
+// the bots on a simulated clock (see backfillLiveBots in livebots.js).
+const sqlTime = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+
 // One trade can move at most a set share of a pool, so nobody can moon a stock in one click.
 export function maxTradeShares(stock) {
   return Math.floor(stock.share_reserve * config.maxTradeShare); // shares trade whole
@@ -30,12 +34,12 @@ export function buyShares(db, userId, stock, shares) {
 
   db.prepare('UPDATE users SET aura = aura - ? WHERE id = ?').run(q.aura, userId);
   db.prepare(`
-    INSERT INTO holdings (user_id, stock_id, shares, cost_basis, entry_basis) VALUES (?, ?, ?, ?, ?)
+    INSERT INTO holdings (user_id, stock_id, shares, cost_basis, entry_basis, updated_at) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT (user_id, stock_id) DO UPDATE SET
       shares = shares + excluded.shares,
       cost_basis = cost_basis + excluded.cost_basis,
       entry_basis = COALESCE(entry_basis, 0) + excluded.entry_basis,
-      updated_at = datetime('now')`).run(userId, stock.id, shares, q.aura, shares * q.priceBefore);
+      updated_at = excluded.updated_at`).run(userId, stock.id, shares, q.aura, shares * q.priceBefore, sqlTime(Date.now()));
   return applyTrade(db, userId, stock, q);
 }
 
@@ -67,11 +71,12 @@ export function sellShares(db, userId, stock, shares, { byAura = false } = {}) {
   } else {
     // Reduce both bases proportionally so the average per share stays the same.
     db.prepare(`
-      UPDATE holdings SET shares = ?, cost_basis = ?, entry_basis = ?, updated_at = datetime('now')
+      UPDATE holdings SET shares = ?, cost_basis = ?, entry_basis = ?, updated_at = ?
       WHERE user_id = ? AND stock_id = ?`).run(
       remaining,
       holding.cost_basis * (remaining / owned),
       (holding.entry_basis ?? 0) * (remaining / owned),
+      sqlTime(Date.now()),
       userId,
       stock.id,
     );
@@ -84,8 +89,8 @@ function applyTrade(db, userId, stock, q) {
   const now = Date.now();
   moveMarket(db, stock.id, q, now);
   db.prepare(`
-    INSERT INTO trades (user_id, stock_id, side, shares, aura_amount, price_per_share, price_after)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(userId, stock.id, q.side, q.shares, q.aura, q.pricePerShare, q.priceAfter);
+    INSERT INTO trades (user_id, stock_id, side, shares, aura_amount, price_per_share, price_after, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(userId, stock.id, q.side, q.shares, q.aura, q.pricePerShare, q.priceAfter, sqlTime(now));
   liquidateShorts(db, stock.id, now);
   const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(userId);
   return { q, aura };

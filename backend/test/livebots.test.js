@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { seed } from '../src/seed.js';
 import { simulate, verifyMarket } from '../src/simulate.js';
-import { createLiveBots, rhythm } from '../src/livebots.js';
+import { backfillLiveBots, createLiveBots, rhythm } from '../src/livebots.js';
 import { botCounts, createBots, setBotsActive } from '../src/botAccounts.js';
 import { config } from '../src/config.js';
 
@@ -111,4 +111,24 @@ test('switched-off bots stop trading live, and new bots start with the normal st
 
   setBotsActive(db, false);
   assert.throws(() => createLiveBots(db, { tps: 1, log: () => {} }), /no active bots/);
+});
+
+test('backfill moves history back and fills the gap with live-bot trading at simulated times', () => {
+  const db = openDb(':memory:');
+  seed(db);
+  simulate(db, { bots: 150, days: 3, trades: 2_000, seed: 8, shortShare: 0.8 });
+  const lastBefore = Date.parse(db.prepare('SELECT MAX(created_at) AS t FROM trades').get().t.replace(' ', 'T') + 'Z');
+  const before = db.prepare('SELECT MAX(id) AS id FROM trades').get().id;
+  const t0 = Date.now();
+  const r = backfillLiveBots(db, { days: 1, tps: 0.2, flat: true, seed: 5, shortShare: 0.8, log: () => {} });
+  const at = (s) => Date.parse(s.replace(' ', 'T') + 'Z');
+  const added = db.prepare('SELECT created_at FROM trades WHERE id > ?').all(before).map((t) => at(t.created_at));
+  assert.ok(Math.abs(added.length - 0.2 * 86_400 * 0.75) < 0.2 * 86_400 * 0.4, `${added.length} trades`); // shorts take part of the rate
+  assert.ok(Math.min(...added) >= lastBefore - 86_400_000, 'new trades come after the shifted history');
+  assert.ok(Math.max(...added) <= Date.now(), 'nothing in the future');
+  assert.ok(Math.max(...added) - Math.min(...added) > 20 * 3_600_000, 'spread over the day');
+  assert.ok(Date.now() - t0 < 60_000);
+  assert.ok(r.stats.shorts > 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM short_positions WHERE status = 'OPEN' AND expires_at <= ?").get(Date.now()).n, 0);
+  assert.deepEqual(verifyMarket(db), []);
 });
