@@ -1,5 +1,5 @@
 // Stock detail: #1 price header + hero line chart, #2 trade ticket, your position.
-import { IconArrowLeft, IconGhost, IconLock, IconTrashX } from '@tabler/icons-react'
+import { IconArrowLeft, IconGhost, IconLock, IconStar, IconStarFilled, IconTrashX } from '@tabler/icons-react'
 import { useCallback, useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtPrice, fmtShares, fmtSigned } from '../lib/format.js'
@@ -23,13 +23,15 @@ const RANGES = [
 ]
 
 export function StockPage({ symbol }) {
-  const { portfolio, user } = useStore()
+  const { portfolio, user, watchlist, toggleWatchlist, watchlistBusy } = useStore()
   const [range, setRange] = useState('24h')
 
   const stockPoll = usePoll(() => api.stock(symbol).then((d) => registerStockIcons([d.stock])[0]), 5000, [symbol])
   const historyPoll = usePoll(() => api.history(symbol, range).then((d) => d.points), 5000, [symbol, range])
 
   const stock = stockPoll.data
+  const watched = watchlist.has(symbol)
+  const watchLabel = watched ? `Remove ${symbol} from watchlist` : `Add ${symbol} to watchlist`
   // Timelapse: replay the whole history, then land on ALL. Any range button stops it.
   const loadAll = useCallback(
     () => api.history(symbol, 'all').then((d) => withNow(d.points, stockPoll.data?.price)),
@@ -93,9 +95,23 @@ export function StockPage({ symbol }) {
                     </span>
                   )}
                 </div>
-                <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                  {stock?.name ?? <Skeleton className="h-8 w-56" />}
-                </h1>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                    {stock?.name ?? <Skeleton className="h-8 w-56" />}
+                  </h1>
+                  {stock && (
+                    <button
+                      type="button"
+                      aria-label={watchLabel}
+                      title={watchLabel}
+                      disabled={watchlistBusy}
+                      onClick={() => toggleWatchlist(symbol)}
+                      className={`grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-ink-800 ring-1 ring-ink-700 transition hover:ring-accent focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-wait ${watched ? 'text-accent' : 'text-ink-400 hover:text-ink-100'}`}
+                    >
+                      {watched ? <IconStarFilled size={20} /> : <IconStar size={20} />}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
             <div className="text-right">

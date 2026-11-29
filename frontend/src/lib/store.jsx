@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { registerStockIcons } from './memeArtwork.js'
 import { api } from './api.js'
 import { usePoll } from './hooks.js'
+import { useWatchlist } from './watchlist.js'
 
 // App-wide state: the logged-in user, their portfolio, and the live stock list.
 //
@@ -21,6 +22,7 @@ const POLL_MS = 5000
 
 export function StoreProvider({ children }) {
   const [user, setUser] = useState(undefined) // undefined = still checking, null = logged out
+  const [watchlist, toggleWatch, watchlistReady] = useWatchlist(user?.id)
   const [portfolio, setPortfolio] = useState(null)
   const [unread, setUnread] = useState(0) // unread reactions + messages from friends
   const [board, setBoard] = useState(null) // you + friends with net worth and buy/sell counts (for rank titles)
@@ -147,6 +149,9 @@ export function StoreProvider({ children }) {
       aura: portfolio?.aura ?? user?.aura ?? null,
       portfolio,
       refreshPortfolio,
+      watchlist,
+      watchlistBusy: user === undefined || Boolean(user && !watchlistReady),
+      toggleWatchlist: (symbol) => user ? toggleWatch(symbol) : openAuth('login'),
       unread,
       setUnread,
       refreshUnread,
@@ -162,7 +167,7 @@ export function StoreProvider({ children }) {
       openAuth,
       closeAuth,
     }),
-    [user, portfolio, refreshPortfolio, unread, refreshUnread, board, refreshBoard, afterTrade, setAura, login, logout, authModal, openAuth, closeAuth],
+    [user, portfolio, refreshPortfolio, watchlist, toggleWatch, watchlistReady, unread, refreshUnread, board, refreshBoard, afterTrade, setAura, login, logout, authModal, openAuth, closeAuth],
   )
   const stocks = useMemo(
     () => ({ stocks: stocksPoll.data, stocksError: stocksPoll.error, refreshStocks: stocksPoll.refresh }),
