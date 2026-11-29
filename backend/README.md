@@ -43,9 +43,10 @@ npm run simulate -- --verify        # just check the existing data is consistent
 npm run simulate -- --advance 7     # fast-forward a week: everything moves 7 days into the past,
                                     # then the bots trade from then until now (back up the DB first)
 npm run simulate -- --bots 500 --days 14 --trades 40000 --seed 7
-npm run simulate -- --reset --keep-bots --bot-aura 100000 --relist 20 --days 28 --trades 242000
+npm run simulate -- --reset --keep-bots --bot-aura 100000 --relist 20 --short-share 0.5 --days 28 --trades 242000
                                     # same bot accounts, 100k aura each; 20 catalogue memes start out missing
-                                    # and bots list them one by one over the 4 weeks (they show on those bots' profiles)
+                                    # and bots list them one by one over the 4 weeks (they show on those bots' profiles);
+                                    # bots also short, cover, expire and get liquidated along the way
 
 # inside the dev Docker setup (from the repo root)
 docker compose -f docker-compose.dev.yml exec backend npm run simulate -- --reset
