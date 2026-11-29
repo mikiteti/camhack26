@@ -101,6 +101,8 @@ export function MemeAgeCard({ refreshKey, username }) {
               <div className="mt-1 text-[10px] text-ink-400">bar = share of {whose} holdings · gain if sold now, fees included</div>
             </div>
           )}
+          {/* Trending now is a tip for your own trading, so it only shows on your own portfolio. */}
+          {!username && (
           <div>
             <div className="mb-2 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-400">
               <IconTrendingUp size={12} /> Trending now
@@ -117,6 +119,7 @@ export function MemeAgeCard({ refreshKey, username }) {
               ))}
             </div>
           </div>
+          )}
         </div>
       </div>
     </Card>
