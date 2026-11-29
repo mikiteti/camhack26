@@ -2,13 +2,14 @@ import { StockNameWithStar, TraderWatchStar } from '../components/WatchlistStar.
 // #4 Portfolio, top to bottom:
 //   1. Your holdings (title, rank, today's card)
 //   2. Liquid aura (spendable balance)
-//   3. Holdings value (with unrealised P&L and net worth)
+//   3. Holdings value (with unrealised P&L)
+//      + Net worth: the two added up (plus open shorts), i.e. what selling everything now would leave
 //   4. Diversity line (how the value is spread across stocks)
 //      + Meme Age (how on-trend your holdings are; just for fun)
 //   5. Your bought stocks (holding cards, sortable)
 //   6. Badges
 //   then recent trades at the bottom. Other people's portfolios (#/user/<name>) use the same view. Friends live on their own page (#/friends).
-import { IconArrowsSort, IconAward, IconBriefcase, IconRocket, IconUsers, IconChartBar, IconGhost, IconPackage, IconPhoto, IconRobot, IconShoppingBag, IconSparkles } from '@tabler/icons-react'
+import { IconArrowsSort, IconAward, IconBriefcase, IconRocket, IconUsers, IconChartBar, IconGhost, IconPackage, IconPhoto, IconRobot, IconShoppingBag, IconSparkles, IconTrophy } from '@tabler/icons-react'
 import { useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtCompact, fmtPct, fmtPrice, fmtShares, fmtSigned, timeAgo } from '../lib/format.js'
@@ -167,8 +168,8 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
         {bio && <p className="mt-2 max-w-2xl text-sm text-ink-300">{bio}</p>}
       </header>
 
-      {/* 2. Liquid aura  ·  3. Holdings value */}
-      <div className="grid gap-4 md:grid-cols-2">
+      {/* 2. Liquid aura  ·  3. Holdings value  ·  Net worth */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <BigStat
           label={
             <>
@@ -178,7 +179,7 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
           hint="Ready to spend"
           loading={!p}
         >
-          <div className={`num text-4xl font-semibold tracking-tight sm:text-5xl ${lowAura ? 'text-down' : 'text-aura'}`}>
+          <div className={`num text-4xl font-semibold tracking-tight sm:text-5xl lg:text-3xl xl:text-4xl ${lowAura ? 'text-down' : 'text-aura'}`}>
             {p && fmtAura(p.aura)}
           </div>
           {lowAura && <Quip className="mt-1 block text-sm">{lowAuraQuip}</Quip>}
@@ -195,10 +196,10 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
               <IconBriefcase size={14} className="inline -mt-0.5" /> Holdings if sold
             </>
           }
-          hint={holdings.length ? (own ? 'What you’d get if you sold everything now' : 'What selling everything now would pay') : 'Nothing held yet'}
+          hint={holdings.length ? 'At today’s sell prices' : 'Nothing held yet'}
           loading={!p}
         >
-          <div className="num text-4xl font-semibold tracking-tight sm:text-5xl">{p && fmtAura(p.holdingsValue)}</div>
+          <div className="num text-4xl font-semibold tracking-tight sm:text-5xl lg:text-3xl xl:text-4xl">{p && fmtAura(p.holdingsValue)}</div>
           {totalCost > 0 && (
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
               <span className={`num font-medium ${textFor(totalProfit)}`}>{fmtSigned(totalProfit)}</span>
@@ -206,12 +207,37 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
               <Quip className="text-sm">{pnlQuip(profitPct)}</Quip>
             </div>
           )}
+        </BigStat>
+
+        {/* Net worth: the headline number, so it gets its own highlighted card. */}
+        <BigStat
+          highlight
+          className="md:col-span-2 lg:col-span-1"
+          label={
+            <>
+              <IconTrophy size={14} className="inline -mt-0.5" /> Net worth
+            </>
+          }
+          hint={own ? 'If you sold everything now' : 'If they sold everything now'}
+          loading={!p}
+        >
+          <div className="num text-4xl font-bold tracking-tight text-aura sm:text-5xl lg:text-3xl xl:text-[2.6rem]">{p && fmtAura(p.netWorth)}</div>
           {p && (
-            <div className="mt-3 border-t border-ink-800 pt-3 text-xs text-ink-400">
-              Net worth <span className="num font-medium text-ink-100">{fmtAura(p.netWorth)}</span>{' '}
-              <span className={`num ${textFor(pnl)}`}>
-                {fmtSigned(pnl)} vs {fmtAura(p?.startingAura)} start
-              </span>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+              <span className={`num font-medium ${textFor(pnl)}`}>{fmtSigned(pnl)}</span>
+              <Change pct={p.startingAura ? (pnl / p.startingAura) * 100 : 0} chip />
+              <span className="text-ink-400">vs {fmtAura(p.startingAura)} start</span>
+            </div>
+          )}
+          {p && (
+            <div className="mt-3 border-t border-accent/20 pt-3 text-xs text-ink-400">
+              <span className="num">{fmtAura(p.aura)}</span> liquid + <span className="num">{fmtAura(p.holdingsValue)}</span> holdings
+              {Math.abs(p.shortValue ?? 0) >= 0.005 && (
+                <>
+                  {' '}+ <span className="num">{fmtAura(p.shortValue)}</span> from closing shorts
+                </>
+              )}{' '}
+              = <span className="num font-medium text-ink-100">{fmtAura(p.netWorth)}</span> in aura
             </div>
           )}
         </BigStat>
@@ -378,13 +404,17 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
   )
 }
 
-function BigStat({ label, hint, loading, children }) {
+function BigStat({ label, hint, loading, highlight = false, className = '', children }) {
   return (
-    <Card className="relative overflow-hidden p-5 sm:p-6">
+    <Card
+      className={`relative overflow-hidden p-5 sm:p-6 ${
+        highlight ? '!ring-2 !ring-accent/60 bg-gradient-to-br from-accent-soft/60 to-ink-900/80 shadow-[0_0_40px_-12px] shadow-accent/40' : ''
+      } ${className}`}
+    >
       <div className="relative">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="font-mono text-[11px] uppercase tracking-wider text-ink-400">{label}</span>
-          <span className="hidden text-xs text-ink-400 sm:inline">{hint}</span>
+          <span className="whitespace-nowrap font-mono text-[11px] uppercase tracking-wider text-ink-400">{label}</span>
+          <span className="hidden truncate text-xs text-ink-400 sm:inline">{hint}</span>
         </div>
         <div className="mt-3">{loading ? <Skeleton className="h-12 w-52" /> : children}</div>
       </div>
