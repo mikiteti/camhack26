@@ -11,7 +11,7 @@ import { gameRoutes } from './routes/game.js';
 import { createNewsFeed } from './news.js';
 
 // `options.moderate` replaces the OpenAI content check, `options.newsRebuildMs` the news
-// feed's 30 s rebuild throttle (tests use both).
+// feed's 5-minute rebuild interval (tests use both).
 export function createApp(db, options = {}) {
   const app = express();
   app.set('trust proxy', 1);

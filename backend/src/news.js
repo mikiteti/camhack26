@@ -197,8 +197,8 @@ function story(kind, key, v, used) {
   };
 }
 
-// `minRebuildMs`: shortest time between rebuilds when new trades keep arriving.
-export function createNewsFeed(db, { minRebuildMs = 30_000 } = {}) {
+// `minRebuildMs`: how long a built feed is served before it is rebuilt.
+export function createNewsFeed(db, { minRebuildMs = 5 * 60_000 } = {}) {
   const activeStocks = db.prepare(`
     SELECT id, symbol, name, description, starting_price, created_at, creator_id,
       (SELECT username FROM users WHERE id = stocks.creator_id) AS creator_name
@@ -215,7 +215,7 @@ export function createNewsFeed(db, { minRebuildMs = 30_000 } = {}) {
     WHERE created_at >= datetime('now', '-1 days') AND aura_amount >= ?
     ORDER BY aura_amount DESC LIMIT 3`);
   const toMs = (t) => Date.parse(t.replace(' ', 'T') + 'Z');
-  // The feed is rebuilt when a trade or price point arrives (at most every 30 s), or after a minute (time moves on).
+  // The feed is rebuilt every 5 minutes (sooner only when the throttle is turned down, as in tests).
   const dataVersion = db.prepare(
     'SELECT (SELECT COALESCE(MAX(id), 0) FROM trades) || \'-\' || (SELECT COALESCE(MAX(id), 0) FROM price_history) AS v',
   );
@@ -223,10 +223,11 @@ export function createNewsFeed(db, { minRebuildMs = 30_000 } = {}) {
   let cache = null;
   return function memeNews(limit = 12) {
     const version = dataVersion.get().v;
-    // With bots trading every second the version changes all the time, so rebuild at most every
-    // 30 s: the page polls every 30 s anyway, and a rebuild reads a whole day of trades.
+    // With bots trading every second the version changes all the time, and a rebuild reads a whole
+    // day of trades, so the feed is rebuilt at most every `minRebuildMs` (5 minutes by default).
     const age = cache ? Date.now() - cache.at : Infinity;
-    if (cache && age < 60_000 && (cache.version === version || age < minRebuildMs)) return cache.items.slice(0, limit);
+    if (cache && age < minRebuildMs) return cache.items.slice(0, limit);
+    if (cache && cache.version === version && age < 60_000) return cache.items.slice(0, limit);
     const now = Date.now();
     const prices = priceIndex(db);
     const stocks = activeStocks.all(...retiredSymbols);

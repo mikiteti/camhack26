@@ -1,4 +1,4 @@
-// Leaderboard stats for every user, kept up to date incrementally and cached briefly.
+// Leaderboard stats for every user, kept up to date incrementally and cached for a minute.
 //
 // Net worth now  = liquid aura + what selling each position now would pay (fee and slippage
 //                  included), so pumping a pool you own doesn't count as a gain.
@@ -9,7 +9,7 @@ import { config } from './config.js';
 import { round } from './amm.js';
 
 const PERIODS = { '24h': 1, '7d': 7 };
-const CACHE_MS = 15_000; // a refresh walks every open position, so share it for a while
+const CACHE_MS = 60_000; // a refresh walks every open position, so rebuild it once a minute
 // Best pick only counts positions bought for at least this much aura, so a 5-aura punt can't win.
 const MIN_PICK = 1000;
 
@@ -286,7 +286,7 @@ function worthAt(db, byUser, stocks, period) {
   return out;
 }
 
-// Stats are the same for every request for a few seconds, so share them.
+// Stats are shared by every request for a minute.
 export function cachedLeaderboard(db) {
   let cache = null;
   return () => {
