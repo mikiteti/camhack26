@@ -295,7 +295,9 @@ export function createLiveBots(db, options = {}) {
   };
 
   // ---- one bot doing one thing
-  const getStock = db.prepare('SELECT id, symbol, status, aura_reserve, share_reserve FROM stocks WHERE id = ?');
+  const getStock = db.prepare(
+    'SELECT id, symbol, status, aura_reserve, share_reserve, creator_id, creator_locked_until FROM stocks WHERE id = ?',
+  );
   const getAura = db.prepare('SELECT aura FROM users WHERE id = ?');
   const getHoldings = db.prepare('SELECT stock_id, shares FROM holdings WHERE user_id = ? AND shares > 0');
   const getShorts = db.prepare(
@@ -408,6 +410,8 @@ export function createLiveBots(db, options = {}) {
       if (!botsMayShort(pool, shares, shares * p)) return false; // leave room for real players
       return { open: st, shares };
     }
+    // A bot that listed this meme can't sell it while the creator lock runs, same as a player.
+    if (pool.creator_id === b.id && pool.creator_locked_until && Date.parse(pool.creator_locked_until) > Date.now()) return false;
     let shares;
     if (b.paperHands && (fear > 0.3 || gap < -0.25 || trend < -0.1) && r.next() < 0.6) shares = held; // panic sell
     else if (b.style === 'value' && gap < -0.01) {

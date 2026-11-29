@@ -27,6 +27,37 @@ test('simulation lands prices near their aura rating and everything agrees', () 
   assert.deepEqual(verifyMarket(db), []);
 });
 
+test('bots list left-out memes one by one during the history, and a rerun can keep the same bots', () => {
+  const db = openDb(':memory:');
+  seed(db);
+  const summary = simulate(db, { bots: 150, days: 10, trades: 8_000, seed: 4, botAura: 100_000, relist: 5 });
+  assert.equal(summary.relisted.length, 5);
+  assert.deepEqual(verifyMarket(db), []);
+  const listed = db.prepare(`
+    SELECT s.id, s.symbol, s.created_at, s.starting_price, s.creator_id, u.is_bot,
+      (SELECT MIN(created_at) FROM trades t WHERE t.stock_id = s.id) AS firstTrade,
+      (SELECT user_id FROM trades t WHERE t.stock_id = s.id ORDER BY id LIMIT 1) AS firstBuyer
+    FROM stocks s JOIN users u ON u.id = s.creator_id ORDER BY s.created_at`).all();
+  assert.equal(listed.length, 5);
+  assert.equal(new Set(listed.map((s) => s.created_at.slice(0, 10))).size >= 4, true, 'listings are spread out');
+  for (const s of listed) {
+    assert.equal(s.is_bot, 1);
+    assert.equal(s.starting_price, 10);
+    assert.equal(s.firstTrade, s.created_at, `${s.symbol}: nobody trades it before it is listed`);
+    assert.equal(s.firstBuyer, s.creator_id, `${s.symbol}: the creator buys first`);
+  }
+
+  // Rerun with the same bot accounts: names and ids stay, the bot-listed memes go back to the catalogue.
+  const bots = db.prepare('SELECT id, username FROM users WHERE is_bot = 1 ORDER BY id').all();
+  resetMarket(db, { keepBots: true });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM stocks WHERE creator_id IS NOT NULL').get().n, 0);
+  simulate(db, { days: 10, trades: 8_000, seed: 9, botAura: 100_000, relist: 5, keepBots: true });
+  assert.deepEqual(db.prepare('SELECT id, username FROM users WHERE is_bot = 1 ORDER BY id').all(), bots);
+  assert.ok(db.prepare('SELECT MIN(starting_aura) AS lo, MAX(starting_aura) AS hi FROM users WHERE is_bot = 1').get().hi === 100_000);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM stocks WHERE creator_id IS NOT NULL').get().n, 5);
+  assert.deepEqual(verifyMarket(db), []);
+});
+
 test('entry prices are rebuilt from the trade log for older databases', () => {
   const db = openDb(':memory:');
   seed(db);
