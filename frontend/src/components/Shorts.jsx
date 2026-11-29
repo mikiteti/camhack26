@@ -5,7 +5,7 @@ import { href, usePoll } from '../lib/hooks.js'
 import { useStore } from '../lib/store.jsx'
 import { Button, Card, ErrorNote, SectionTitle, textFor } from './ui.jsx'
 
-const validShares = (n) => Number.isSafeInteger(Math.round(n * 10000)) && n > 0 && Math.round(n * 10000) / 10000 === n
+const validShares = (n) => Number.isSafeInteger(n) && n > 0 // shares trade whole
 const inputStyle = 'num w-full min-w-0 rounded-xl bg-ink-800 p-3 ring-1 ring-ink-600 focus:outline-accent'
 
 export function ShortTicket({ stock, onTraded }) {
@@ -50,7 +50,7 @@ export function ShortTicket({ stock, onTraded }) {
     <div className="mt-5 space-y-4">
       <label className="block space-y-2 text-sm text-ink-300">
         <span>Shares to short</span>
-        <input className={inputStyle} type="number" inputMode="decimal" min="0.0001" step="0.0001" value={input}
+        <input className={inputStyle} type="number" inputMode="numeric" min="1" step="1" value={input}
           disabled={busy} onChange={(e) => { setInput(e.target.value); setConfirmation(null); setError(null); setRecent(null) }} />
       </label>
       {quote && (
@@ -97,7 +97,8 @@ const reasons = {
   CLOSE: 'Closed by you.',
 }
 
-export function ShortPositions({ positions }) {
+// Your shorts, or (readOnly) someone else's open shorts on their profile.
+export function ShortPositions({ positions, readOnly = false }) {
   const active = positions.filter((p) => p.status === 'OPEN')
   const settled = positions.filter((p) => p.status !== 'OPEN')
   const [now, setNow] = useState(Date.now)
@@ -109,10 +110,10 @@ export function ShortPositions({ positions }) {
 
   return (
     <section>
-      <SectionTitle>Short positions</SectionTitle>
+      <SectionTitle>{readOnly ? 'Open shorts' : 'Short positions'}</SectionTitle>
       {!positions.length && <Card className="p-5 text-sm text-ink-400">You haven’t opened any short positions.</Card>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {active.map((p) => <ShortPosition key={p.id} position={p} now={now} />)}
+        {active.map((p, i) => <ShortPosition key={p.id ?? i} position={p} now={now} readOnly={readOnly} />)}
       </div>
       {!!settled.length && (
         <details className="mt-3 rounded-card bg-ink-900 p-4 ring-1 ring-ink-700">
@@ -131,7 +132,7 @@ export function ShortPositions({ positions }) {
   )
 }
 
-function ShortPosition({ position: p, now }) {
+function ShortPosition({ position: p, now, readOnly }) {
   const { afterTrade, refreshPortfolio } = useStore()
   const [partial, setPartial] = useState('')
   const [busy, setBusy] = useState(false)
@@ -155,7 +156,7 @@ function ShortPosition({ position: p, now }) {
 
   return (
     <Card className="space-y-3 p-4">
-      {p.expiryWarning && (
+      {!readOnly && p.expiryWarning && (
         <div className="flex items-center justify-between gap-2 rounded-xl bg-down/10 px-3 py-2 text-sm text-down">
           <span>This short expires within an hour.</span>
           <button type="button" className="cursor-pointer underline" onClick={() => api.readShortExpiry(p.id)
@@ -174,12 +175,12 @@ function ShortPosition({ position: p, now }) {
         <Detail label="Current market price">{fmtPrice(p.currentPrice)}</Detail>
         <Detail label="Estimated liquidation price">{fmtPrice(p.liquidationPrice)}</Detail>
       </dl>
-      <Button variant="sell" className="w-full" disabled={busy || expired} onClick={() => close(p.shares)}>Close short</Button>
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); close(Number(partial)) }}>
+      {!readOnly && <Button variant="sell" className="w-full" disabled={busy || expired} onClick={() => close(p.shares)}>Close short</Button>}
+      {!readOnly && <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); close(Number(partial)) }}>
         <input className={inputStyle} aria-label={`Shares of ${p.symbol} to close`} placeholder="Shares"
-          type="number" min="0.0001" step="0.0001" value={partial} onChange={(e) => setPartial(e.target.value)} />
+          type="number" inputMode="numeric" min="1" step="1" value={partial} onChange={(e) => setPartial(e.target.value)} />
         <Button variant="secondary" className="shrink-0" disabled={busy || expired || !validShares(Number(partial)) || Number(partial) >= p.shares}>Close part</Button>
-      </form>
+      </form>}
       {error && <ErrorNote>{error}</ErrorNote>}
     </Card>
   )

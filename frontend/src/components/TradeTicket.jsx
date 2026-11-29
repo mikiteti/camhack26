@@ -266,7 +266,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
       <div className="mt-5 space-y-2.5 rounded-2xl bg-ink-950/60 p-4 text-sm ring-1 ring-ink-800">
         {isBuy ? (
           <>
-            <QuoteRow label="You get">
+            <QuoteRow label="You get (whole shares)">
               <span className="num font-semibold">
                 {quote ? `${fmtShares(quote.shares)} ${stock.symbol}` : "—"}
               </span>
@@ -281,7 +281,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
           </>
         ) : (
           <>
-            <QuoteRow label="You sell">
+            <QuoteRow label="You sell (whole shares)">
               <span className="num font-semibold">
                 {quote ? `${fmtShares(quote.shares)} ${stock.symbol}` : "—"}
               </span>
@@ -390,8 +390,8 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
             : busy
               ? "Placing trade…"
               : isBuy
-                ? `Pump ${stock.symbol}${validAmount ? ` for ${fmtAura(amount)}` : ""}`
-                : `Dump ${stock.symbol}${validAmount ? ` for ${fmtAura(amount)}` : ""}`}
+                ? `Pump ${stock.symbol}${validAmount ? ` for ${fmtAura(quote?.aura ?? amount)}` : ""}`
+                : `Dump ${stock.symbol}${validAmount ? ` for ${fmtAura(quote?.aura ?? amount)}` : ""}`}
         </Button>
       </div>
 

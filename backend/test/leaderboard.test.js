@@ -67,6 +67,11 @@ test('GET /leaderboard sorts, hides bots by default and marks no one when logged
     const withBots = await get('?bots=1&sort=trades&order=asc');
     assert.equal(withBots.total, 3);
     assert.equal(withBots.leaderboard.at(-1).username, 'alice');
+    // Search keeps each trader's real rank.
+    const found = await get('?q=CAR');
+    assert.deepEqual(found.leaderboard.map((u) => [u.username, u.rank]), [['carol', 2]]);
+    assert.equal(found.total, 1);
+    assert.equal((await get('?q=zzz')).total, 0);
     const res = await fetch(`http://localhost:${server.address().port}/api/leaderboard?sort=nope`);
     assert.equal(res.status, 400);
   } finally {

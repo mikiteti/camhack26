@@ -72,8 +72,6 @@ function rng(seedNum) {
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const sigmoid = (x) => 1 / (1 + Math.exp(-x));
-const floor4 = (n) => Math.floor(n * 10_000 + 1e-7) / 10_000;
-const round4 = (n) => Math.round(n * 10_000) / 10_000;
 const sqlTime = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
 const sqlTimeMs = (ms) => new Date(ms).toISOString().slice(0, 23).replace('T', ' ');
 
@@ -280,7 +278,7 @@ export function simulate(db, options = {}) {
       activity: Math.exp(r.normal() * 0.8), // a few people trade a lot
       size: kind < 0.03 ? r.uni(2, 4) : Math.exp(r.normal() * 0.5), // whales go big
       paperHands: r.next() < 0.3, // sells everything when things look scary
-      shorter: r.next() < 0.25, // bets against memes that look overpriced
+      shorter: false, // bets against memes that look overpriced (set below: bigger traders more often)
       shorts: [], // open short positions
       shortCollateral: 0,
       cash: startAura,
@@ -288,6 +286,8 @@ export function simulate(db, options = {}) {
       id: 0,
     });
   }
+  // Shorting is a bigger traders' game: whales and big spenders short far more often.
+  for (const b of bots) b.shorter = r.next() < clamp(0.12 + 0.25 * (b.size - 1), 0.08, 0.85);
   bots.sort((x, y) => x.join - y.join);
   // Existing accounts join in the order they were made.
   existingBots.forEach((u, i) => {
@@ -361,14 +361,18 @@ export function simulate(db, options = {}) {
     const spend = Math.min(auraBudget, b.cash);
     if (spend < 10) return;
     // shares that `spend` aura buys, fee included
-    const shares = Math.min(floor4(st.s - (st.a * st.s) / (st.a + spend / (1 + fee))), floor4(st.s * maxShare));
-    if (shares < 0.0001) return;
-    const q = quoteBuy({ aura_reserve: st.a, share_reserve: st.s }, shares, fee);
-    if (q.aura > b.cash) return;
+    // whole shares: the nearest number `spend` buys, one fewer if that costs more than the bot has
+    let shares = Math.min(Math.round(st.s - (st.a * st.s) / (st.a + spend / (1 + fee))), Math.floor(st.s * maxShare));
+    if (shares < 1) return;
+    let q = quoteBuy({ aura_reserve: st.a, share_reserve: st.s }, shares, fee);
+    if (q.aura > b.cash) {
+      if (--shares < 1) return;
+      q = quoteBuy({ aura_reserve: st.a, share_reserve: st.s }, shares, fee);
+    }
     b.cash -= q.aura;
     const h = b.holdings.get(stIdx);
     if (h) {
-      h.shares = round4(h.shares + shares);
+      h.shares += shares;
       h.cost += q.aura;
       h.entry += shares * q.priceBefore;
     } else {
@@ -381,12 +385,12 @@ export function simulate(db, options = {}) {
   const sell = (b, stIdx, st, shares, t) => {
     if (st.creator === b && t < st.lockUntil) return; // creators can't sell their own meme straight away
     const h = b.holdings.get(stIdx);
-    shares = shares >= h.shares * 0.98 ? h.shares : floor4(shares);
-    shares = Math.min(shares, floor4(st.s * maxShare)); // same per-trade limit as the API
-    if (shares < 0.0001 || shares * (st.a / st.s) < 5) return; // nobody bothers selling crumbs
+    shares = shares >= h.shares * 0.98 ? h.shares : Math.round(shares); // whole shares
+    shares = Math.min(shares, Math.floor(st.s * maxShare)); // same per-trade limit as the API
+    if (shares < 1 || shares * (st.a / st.s) < 5) return; // nobody bothers selling crumbs
     const q = quoteSell({ aura_reserve: st.a, share_reserve: st.s }, shares, fee);
     b.cash += q.aura;
-    const remaining = round4(h.shares - shares);
+    const remaining = h.shares - shares;
     if (remaining <= 1e-9) {
       b.holdings.delete(stIdx);
       st.holders.splice(st.holders.indexOf(b), 1);
@@ -430,8 +434,8 @@ export function simulate(db, options = {}) {
     if (!(share > 0)) return false;
     if (isRetired(st.symbol) || b.shorts.length >= 2 || b.shorts.some((p) => p.st === st)) return false;
     const price = st.a / st.s;
-    const shares = floor4(Math.min(auraAmount / price, st.s * maxShare * 0.999));
-    if (shares < 0.0001) return false;
+    const shares = Math.min(Math.round(auraAmount / price), Math.floor(st.s * maxShare));
+    if (shares < 1) return false;
     const gross = quoteSell(poolOf(st), shares);
     const exec = quoteSell(poolOf(st), shares, fee);
     const collateral = gross.aura * config.shortCollateralRatio;
@@ -519,15 +523,16 @@ export function simulate(db, options = {}) {
       pickActiveBot((c) => c.cash >= cost * 3 && !c.listedMeme) ??
       active.find((c) => c.leave > at && c.cash >= cost && !c.listedMeme);
     if (!b) return;
-    const shares = floor4(st.s - (st.a * st.s) / (st.a + cost / (1 + fee))); // whole 0.0001s, like every bot trade
+    const shares = Math.floor(st.s - (st.a * st.s) / (st.a + cost / (1 + fee)) + 1e-9); // whole shares the cost pays for
+    const paid = quoteBuy({ aura_reserve: st.a, share_reserve: st.s }, shares, fee).aura;
     const s1 = st.s - shares;
-    b.cash -= cost;
-    st.a += cost;
+    b.cash -= paid;
+    st.a += paid;
     st.s = s1;
-    b.holdings.set(stIdx, { shares, cost, entry: shares * st.startPrice });
+    b.holdings.set(stIdx, { shares, cost: paid, entry: shares * st.startPrice });
     st.holders.push(b);
     insertPrice.run(st.id, st.startPrice, sqlTimeMs(at - 1));
-    insertTrade.run(b.id, st.id, 'buy', shares, cost, cost / shares, st.a / st.s, sqlTime(at));
+    insertTrade.run(b.id, st.id, 'buy', shares, paid, paid / shares, st.a / st.s, sqlTime(at));
     insertPrice.run(st.id, st.a / st.s, sqlTimeMs(at));
     tradeCount++;
     st.listed = true;

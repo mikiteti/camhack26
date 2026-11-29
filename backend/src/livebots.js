@@ -25,7 +25,7 @@
 import { config } from './config.js';
 import { openDb, transaction } from './db.js';
 import { SEED_STOCKS } from './seed.js';
-import { sharesForAura, round } from './amm.js';
+import { quoteBuy, sharesForAura, round } from './amm.js';
 import { isRetired } from './retiredStocks.js';
 import { buyShares, sellShares, maxTradeShares } from './trade.js';
 import { closeShort, maintainShortsForStock, openShort } from './shorts.js';
@@ -68,7 +68,6 @@ function rng(seedNum) {
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const sigmoid = (x) => 1 / (1 + Math.exp(-x));
-const floor4 = (n) => Math.floor(n * 10_000 + 1e-7) / 10_000;
 const price = (st) => st.aura_reserve / st.share_reserve;
 
 // A spike: ramps up over `rise` ms, then decays with half-life `half` ms.
@@ -376,7 +375,7 @@ export function createLiveBots(db, options = {}) {
       else if (move < -0.12) cover = 0.5;
       else if (move > (b.paperHands ? 0.06 : 0.15)) cover = 0.45;
       if (r.next() < cover) {
-        const shares = r.next() < 0.75 || short.shares < 2 ? short.shares : floor4(short.shares * r.pick([0.25, 0.5, 0.5]));
+        const shares = r.next() < 0.75 || short.shares < 2 ? short.shares : Math.max(1, Math.round(short.shares * r.pick([0.25, 0.5, 0.5])));
         return { cover: short, shares, st };
       }
     }
@@ -391,8 +390,10 @@ export function createLiveBots(db, options = {}) {
       } else if (b.style === 'yolo') amount = usual * r.uni(0.3, 1.5);
       amount = Math.min(niceAmount(r, amount), cash);
       if (amount < 10) return false;
-      const shares = Math.min(sharesForAura(pool, amount, fee), maxTradeShares(pool));
-      if (!(shares >= 0.0001)) return false;
+      // whole shares: the nearest number the amount buys, one fewer if that would cost too much
+      let shares = Math.min(sharesForAura(pool, amount, fee), maxTradeShares(pool));
+      if (shares >= 1 && quoteBuy(pool, shares, fee).aura > cash) shares -= 1;
+      if (!(shares >= 1)) return false;
       const { q } = buyShares(db, b.id, pool, shares);
       note(b, st, q);
       return true;
@@ -405,8 +406,8 @@ export function createLiveBots(db, options = {}) {
       let amount = cash * clamp(0.03 * b.size * Math.exp(0.5 * r.normal()), 0.005, 0.2);
       amount = Math.min(niceAmount(r, amount), MAX_SHORT_AURA, cash);
       if (amount < 100) return false;
-      const shares = Math.min(floor4(amount / p), maxTradeShares(pool));
-      if (!(shares >= 0.0001)) return false;
+      const shares = Math.min(Math.round(amount / p), maxTradeShares(pool));
+      if (!(shares >= 1)) return false;
       if (!botsMayShort(pool, shares, shares * p)) return false; // leave room for real players
       return { open: st, shares };
     }
@@ -419,9 +420,9 @@ export function createLiveBots(db, options = {}) {
       shares = Math.min(held * r.uni(0.3, 1.0), Math.max(toFair * r.uni(0.2, 1.0), held * 0.1));
     } else shares = held * (r.next() < 0.6 ? r.pick(NICE_FRACTIONS) : r.uni(0.05, 0.4)); // taking some profit
     if (r.next() < 0.5 && shares < held * 0.98) shares = Math.max(niceAmount(r, shares), Math.min(1, held)); // "sell 50"
-    shares = shares >= held * 0.98 ? held : floor4(shares);
+    shares = shares >= held * 0.98 ? held : Math.round(shares); // whole shares
     shares = Math.min(shares, maxTradeShares(pool));
-    if (shares < 0.0001 || shares * p < 5) return false; // nobody bothers selling crumbs
+    if (!(shares >= 1 || shares === held) || shares * p < 5) return false; // nobody bothers selling crumbs
     const { q } = sellShares(db, b.id, pool, shares);
     note(b, st, q);
     return true;

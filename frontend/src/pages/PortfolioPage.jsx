@@ -314,6 +314,7 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
       )}
 
       {own && p?.shorts && <ShortPositions positions={p.shorts} />}
+      {!own && p?.openShorts?.length > 0 && <ShortPositions positions={p.openShorts} readOnly />}
 
       {/* 6. Badges */}
       {own && (

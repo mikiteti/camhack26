@@ -7,7 +7,7 @@ import { liquidateShorts, moveMarket } from './shorts.js';
 
 // One trade can move at most a set share of a pool, so nobody can moon a stock in one click.
 export function maxTradeShares(stock) {
-  return Math.floor(stock.share_reserve * config.maxTradeShare * 10_000) / 10_000;
+  return Math.floor(stock.share_reserve * config.maxTradeShare); // shares trade whole
 }
 
 export function checkTradeSize(stock, shares) {
@@ -46,9 +46,10 @@ export function sellShares(db, userId, stock, shares, { byAura = false } = {}) {
     .prepare('SELECT shares, cost_basis, entry_basis FROM holdings WHERE user_id = ? AND stock_id = ?')
     .get(userId, stock.id);
   const owned = holding?.shares ?? 0;
-  // Don't leave dust behind: if what would be left is worth under a hundredth of an aura, sell it all.
+  // Don't leave dust behind: less than a whole share (only older holdings can have fractions)
+  // or something worth under a hundredth of an aura is sold with the rest.
   const left = owned - shares;
-  if (left > 0 && (left < 0.0001 || left * (stock.aura_reserve / stock.share_reserve) < 0.01)) shares = owned;
+  if (left > 0 && (left < 1 || left * (stock.aura_reserve / stock.share_reserve) < 0.01)) shares = owned;
   if (shares > owned + 1e-9) {
     throw new AmmError(
       byAura
