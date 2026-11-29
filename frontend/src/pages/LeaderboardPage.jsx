@@ -100,42 +100,43 @@ export function LeaderboardPage() {
         </label>
       </div>
 
-      <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-        {SORTS.map((s) => (
-          <button
-            key={s.id}
-            onClick={() => pickSort(s.id)}
-            className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-3 py-1.5 text-sm transition ${
-              sort === s.id ? 'bg-accent text-ink-950 font-medium' : 'bg-ink-900 text-ink-300 ring-1 ring-ink-700 hover:text-ink-100'
-            }`}
-          >
-            {s.label}
-            {sort === s.id && (asc ? <IconArrowUp size={13} /> : <IconArrowDown size={13} />)}
-          </button>
-        ))}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+          {SORTS.map((s) => (
+            <button
+              key={s.id}
+              onClick={() => pickSort(s.id)}
+              className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-3 py-1.5 text-sm transition ${
+                sort === s.id ? 'bg-accent text-ink-950 font-medium' : 'bg-ink-900 text-ink-300 ring-1 ring-ink-700 hover:text-ink-100'
+              }`}
+            >
+              {s.label}
+              {sort === s.id && (asc ? <IconArrowUp size={13} /> : <IconArrowDown size={13} />)}
+            </button>
+          ))}
+        </div>
+        <div className="relative sm:w-64 sm:shrink-0">
+          <IconSearch size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search traders by name"
+            aria-label="Search traders by name"
+            className="w-full rounded-full bg-ink-800 py-2 pl-9 pr-9 text-sm ring-1 ring-ink-700 outline-none placeholder:text-ink-400 focus:ring-2 focus:ring-accent [&::-webkit-search-cancel-button]:hidden"
+          />
+          {search && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setSearch('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer text-ink-400 hover:text-ink-100"
+            >
+              <IconX size={15} />
+            </button>
+          )}
+        </div>
       </div>
-
-      <label className="relative block max-w-sm">
-        <IconSearch size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search traders by name"
-          aria-label="Search traders by name"
-          className="w-full rounded-full bg-ink-900 py-2 pl-9 pr-9 text-sm ring-1 ring-ink-700 placeholder:text-ink-400 focus:outline-accent [&::-webkit-search-cancel-button]:hidden"
-        />
-        {search && (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => setSearch('')}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer text-ink-400 hover:text-ink-100"
-          >
-            <IconX size={15} />
-          </button>
-        )}
-      </label>
 
       {me && !q && <MyRank me={me} sort={sort} total={lb.data.total} />}
 
