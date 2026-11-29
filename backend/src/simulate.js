@@ -19,7 +19,9 @@ import { openDb, transaction } from './db.js';
 import { seed, SEED_STOCKS } from './seed.js';
 import { quoteBuy, quoteSell } from './amm.js';
 import { advanceMarket } from './advance.js';
-import { shortValueOf } from './shorts.js';
+import { shortValueOf, liquidateShorts } from './shorts.js';
+import { isRetired } from './retiredStocks.js';
+import { maxOpenShorts, shortFractionFor } from './shortMix.js';
 
 export const DEFAULTS = {
   bots: 2000, // simulated traders
@@ -30,6 +32,9 @@ export const DEFAULTS = {
   investedShare: 0.6, // share of all bot aura that ends up in the pools; sets pool depth
   stepMinutes: 5,
   endTime: undefined, // ms timestamp the history ends at (default: now)
+  relist: 0, // catalogue memes that start out missing and get listed by bots during the history
+  keepBots: false, // reuse the bot accounts already in the database instead of making new ones
+  shortShare: 0, // share of the short reserve and short-interest caps bots may use for shorts (0 = no shorts)
 };
 
 const DAY = 86_400_000;
@@ -68,8 +73,6 @@ function rng(seedNum) {
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const sigmoid = (x) => 1 / (1 + Math.exp(-x));
-const floor4 = (n) => Math.floor(n * 10_000 + 1e-7) / 10_000;
-const round4 = (n) => Math.round(n * 10_000) / 10_000;
 const sqlTime = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
 const sqlTimeMs = (ms) => new Date(ms).toISOString().slice(0, 23).replace('T', ' ');
 
@@ -143,6 +146,8 @@ function makeUsername(r) {
 export function simulate(db, options = {}) {
   if (db.prepare('SELECT 1 FROM short_positions LIMIT 1').get()) throw new Error('This market has short history. Use a fresh database or --reset.');
   const opts = { ...DEFAULTS, ...options };
+  const existingBots = opts.keepBots ? db.prepare('SELECT id, username FROM users WHERE is_bot = 1 ORDER BY id').all() : [];
+  if (existingBots.length) opts.bots = existingBots.length;
   const r = rng(opts.seed);
   const fee = config.tradeFee;
   const startAura = opts.botAura;
@@ -155,7 +160,7 @@ export function simulate(db, options = {}) {
 
   // ---- stocks: listing price, pool size and the path each one takes to its aura rating
   const ratings = new Map(SEED_STOCKS.map((s) => [s.symbol.toUpperCase(), s.aura]));
-  const rows = db.prepare('SELECT id, symbol, starting_price FROM stocks ORDER BY id').all();
+  const rows = db.prepare('SELECT id, symbol, starting_price, creator_id FROM stocks ORDER BY id').all();
   if (!rows.length) throw new Error('No stocks listed. Run the seed first.');
 
   const stocks = rows.map((row) => {
@@ -194,15 +199,39 @@ export function simulate(db, options = {}) {
       a: 0, // pool aura reserve
       s: 0, // pool share reserve
       holders: [], // bot indexes currently holding this stock
+      shorts: [], // open bot shorts on this stock
     };
   });
+
+  // Memes that bots list during the history. They don't exist until their listing time, then open
+  // like any player listing (listing price, listing pool, the creator's buy) and grow towards
+  // their aura rating from there. Picked from memes rated well above the listing price, so they rise.
+  const relisted = [];
+  if (opts.relist > 0) {
+    const candidates = stocks
+      .map((st, i) => i)
+      .filter((i) => rows[i].creator_id == null && ratings.has(stocks[i].symbol.toUpperCase()) && !isRetired(stocks[i].symbol))
+      .filter((i) => stocks[i].target >= config.listingStartPrice * 1.5);
+    while (relisted.length < opts.relist && candidates.length) relisted.push(candidates.splice(Math.floor(r.next() * candidates.length), 1)[0]);
+    relisted.forEach((i, k) => {
+      const st = stocks[i];
+      // spread out over the history, one every few days, the last few close to the end
+      st.listAt = start + (0.04 + (0.92 * (k + r.uni(0.1, 0.9))) / relisted.length) * (end - start);
+      st.listed = false;
+      st.startPrice = config.listingStartPrice;
+      st.s = config.listingPoolShares;
+      st.a = st.s * st.startPrice;
+      st.growth = sCurve(r.uni(0.2, 0.6), r.uni(5, 10));
+    });
+  }
 
   // Pool sizes: work out how much aura the bots can put in overall, then share it out so each
   // pool climbs from its listing price to its rating with that much buying. Higher-rated stocks
   // get deeper pools. Buying from p0 to T in a pool that ends with R aura costs R*(1-sqrt(p0/T)).
   const budget = opts.investedShare * opts.bots * startAura;
-  const unitCost = stocks.reduce((sum, st) => sum + st.depthWeight * (1 - Math.sqrt(st.startFrac)), 0);
+  const unitCost = stocks.reduce((sum, st) => (st.listAt ? sum : sum + st.depthWeight * (1 - Math.sqrt(st.startFrac))), 0);
   for (const st of stocks) {
+    if (st.listAt) continue;
     const endAura = (budget / unitCost) * st.depthWeight;
     const endShares = endAura / st.target;
     st.s = endShares / Math.sqrt(st.startFrac);
@@ -236,9 +265,11 @@ export function simulate(db, options = {}) {
     const x = u < launchCrowd ? r.uni(0, 0.01) : invGrowth((u - launchCrowd) / (1 - launchCrowd));
     const join = Math.min(end - stepMs, start + x * (end - start) + r.uni(0, 2) * HOUR);
     let name;
-    do name = makeUsername(r);
-    while (name.length > 20 || name.length < 3 || taken.has(name.toLowerCase()));
-    taken.add(name.toLowerCase());
+    if (!existingBots.length) {
+      do name = makeUsername(r);
+      while (name.length > 20 || name.length < 3 || taken.has(name.toLowerCase()));
+      taken.add(name.toLowerCase());
+    }
     const kind = r.next();
     bots.push({
       name,
@@ -248,12 +279,20 @@ export function simulate(db, options = {}) {
       activity: Math.exp(r.normal() * 0.8), // a few people trade a lot
       size: kind < 0.03 ? r.uni(2, 4) : Math.exp(r.normal() * 0.5), // whales go big
       paperHands: r.next() < 0.3, // sells everything when things look scary
+      shortFrac: 0, // share of their trades that are shorts (set from the id once it's known)
+      shorts: [], // open short positions
+      shortCollateral: 0,
       cash: startAura,
       holdings: new Map(), // stock index -> { shares, cost, entry }
       id: 0,
     });
   }
   bots.sort((x, y) => x.join - y.join);
+  // Existing accounts join in the order they were made.
+  existingBots.forEach((u, i) => {
+    bots[i].id = u.id;
+    bots[i].name = u.username;
+  });
 
   // Calibrate the trade rate so the total comes out near opts.trades.
   const activeWeightAt = (t) => bots.reduce((sum, b) => (b.join <= t && b.leave > t ? sum + b.activity : sum), 0);
@@ -273,8 +312,15 @@ export function simulate(db, options = {}) {
   const insertPrice = db.prepare('INSERT INTO price_history (stock_id, price, recorded_at) VALUES (?, ?, ?)');
 
   db.prepare('DELETE FROM price_history').run();
-  for (const st of stocks) insertPrice.run(st.id, st.startPrice, sqlTimeMs(start));
-  for (const b of bots) b.id = Number(insertBot.run(b.name, passwordHash, startAura, startAura, sqlTime(b.join)).lastInsertRowid);
+  for (const st of stocks) if (!st.listAt) insertPrice.run(st.id, st.startPrice, sqlTimeMs(start));
+  if (existingBots.length) {
+    const updateExisting = db.prepare('UPDATE users SET aura = ?, starting_aura = ?, created_at = ? WHERE id = ?');
+    for (const b of bots) updateExisting.run(startAura, startAura, sqlTime(b.join), b.id);
+  } else {
+    for (const b of bots) b.id = Number(insertBot.run(b.name, passwordHash, startAura, startAura, sqlTime(b.join)).lastInsertRowid);
+  }
+
+  if (opts.shortShare > 0) for (const b of bots) b.shortFrac = shortFractionFor(b.id);
 
   // ---- the market
   let tradeCount = 0;
@@ -283,7 +329,8 @@ export function simulate(db, options = {}) {
   const dtDays = stepMs / DAY;
 
   const logTarget = (st, x, t, marketMood) => {
-    const base = Math.log(st.startPrice) + st.growth(x) * Math.log(st.target / st.startPrice);
+    const gx = st.listAt ? clamp((t - st.listAt) / (end - st.listAt), 0, 1) : x; // listed memes grow from their listing
+    const base = Math.log(st.startPrice) + st.growth(gx) * Math.log(st.target / st.startPrice);
     const taper = 0.2 + 0.8 * clamp((1 - x) * 8, 0, 1); // calm down near the end so prices land on the rating
     let ev = 0;
     let buzz = 0;
@@ -315,14 +362,18 @@ export function simulate(db, options = {}) {
     const spend = Math.min(auraBudget, b.cash);
     if (spend < 10) return;
     // shares that `spend` aura buys, fee included
-    const shares = Math.min(floor4(st.s - (st.a * st.s) / (st.a + spend / (1 + fee))), floor4(st.s * maxShare));
-    if (shares < 0.0001) return;
-    const q = quoteBuy({ aura_reserve: st.a, share_reserve: st.s }, shares, fee);
-    if (q.aura > b.cash) return;
+    // whole shares: the nearest number `spend` buys, one fewer if that costs more than the bot has
+    let shares = Math.min(Math.round(st.s - (st.a * st.s) / (st.a + spend / (1 + fee))), Math.floor(st.s * maxShare));
+    if (shares < 1) return;
+    let q = quoteBuy({ aura_reserve: st.a, share_reserve: st.s }, shares, fee);
+    if (q.aura > b.cash) {
+      if (--shares < 1) return;
+      q = quoteBuy({ aura_reserve: st.a, share_reserve: st.s }, shares, fee);
+    }
     b.cash -= q.aura;
     const h = b.holdings.get(stIdx);
     if (h) {
-      h.shares = round4(h.shares + shares);
+      h.shares += shares;
       h.cost += q.aura;
       h.entry += shares * q.priceBefore;
     } else {
@@ -333,13 +384,14 @@ export function simulate(db, options = {}) {
   };
 
   const sell = (b, stIdx, st, shares, t) => {
+    if (st.creator === b && t < st.lockUntil) return; // creators can't sell their own meme straight away
     const h = b.holdings.get(stIdx);
-    shares = shares >= h.shares * 0.98 ? h.shares : floor4(shares);
-    shares = Math.min(shares, floor4(st.s * maxShare)); // same per-trade limit as the API
-    if (shares < 0.0001 || shares * (st.a / st.s) < 5) return; // nobody bothers selling crumbs
+    shares = shares >= h.shares * 0.98 ? h.shares : Math.round(shares); // whole shares
+    shares = Math.min(shares, Math.floor(st.s * maxShare)); // same per-trade limit as the API
+    if (shares < 1 || shares * (st.a / st.s) < 5) return; // nobody bothers selling crumbs
     const q = quoteSell({ aura_reserve: st.a, share_reserve: st.s }, shares, fee);
     b.cash += q.aura;
-    const remaining = round4(h.shares - shares);
+    const remaining = h.shares - shares;
     if (remaining <= 1e-9) {
       b.holdings.delete(stIdx);
       st.holders.splice(st.holders.indexOf(b), 1);
@@ -357,6 +409,168 @@ export function simulate(db, options = {}) {
     insertTrade.run(b.id, st.id, q.side, q.shares, q.aura, q.pricePerShare, q.priceAfter, sqlTime(t));
     insertPrice.run(st.id, q.priceAfter, sqlTimeMs(t));
     tradeCount++;
+    if (st.shorts.length) liquidate(st, t);
+  };
+
+  // ---- shorts, with the same maths, limits and bookkeeping as shorts.js (collateral, escrow,
+  // 48 h expiry, liquidation, the shared reserve), all in memory and written as they happen.
+  const insertShort = db.prepare(`
+    INSERT INTO short_positions (user_id, stock_id, shares, entry_price, collateral, escrow, opened_at, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+  const finishShort = db.prepare(`
+    UPDATE short_positions SET shares = 0, collateral = 0, escrow = 0, status = ?, reason = ?, closed_at = ?, revision = revision + 1
+    WHERE id = ?`);
+  const insertShortTrade = db.prepare(`INSERT INTO short_trades
+    (position_id, kind, shares, price_per_share, price_after, fee, aura_delta, pnl, reserve_loss, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  if (opts.shortReserve != null) db.prepare('UPDATE short_reserve SET aura = ? WHERE id = 1').run(opts.shortReserve);
+  const reserve = { aura: db.prepare('SELECT aura FROM short_reserve WHERE id = 1').get()?.aura ?? 0, botEscrow: 0, deficits: 0 };
+  const shortStats = { opened: 0, CLOSE: 0, EXPIRED: 0, LIQUIDATED: 0 };
+  const share = opts.shortShare;
+  const poolOf = (st) => ({ aura_reserve: st.a, share_reserve: st.s });
+  const buybackCost = (st, shares) => quoteBuy(poolOf(st), shares, fee).aura;
+  const underwater = (st, p) => p.shares >= st.s || buybackCost(st, p.shares) - p.escrow >= p.collateral * config.shortLossRatio;
+  const sum = (arr, f) => arr.reduce((acc, x) => acc + x[f], 0);
+
+  const openShort = (b, st, auraAmount, t) => {
+    if (!(share > 0)) return false;
+    if (isRetired(st.symbol) || b.shorts.length >= maxOpenShorts(b.shortFrac) || b.shorts.some((p) => p.st === st)) return false;
+    const price = st.a / st.s;
+    const shares = Math.min(Math.round(auraAmount / price), Math.floor(st.s * maxShare));
+    if (shares < 1) return false;
+    const gross = quoteSell(poolOf(st), shares);
+    const exec = quoteSell(poolOf(st), shares, fee);
+    const collateral = gross.aura * config.shortCollateralRatio;
+    const escrow = exec.aura;
+    if (collateral > config.shortMaxPositionAura || collateral > b.cash) return false;
+    if (b.shortCollateral + collateral > config.shortMaxUserAura) return false;
+    if (st.shorts.length >= config.shortMaxMemePositions * share) return false;
+    if (sum(st.shorts, 'collateral') + collateral > config.shortMaxMemeAura * share) return false;
+    if (sum(st.shorts, 'shares') + shares > st.s * config.shortMaxMemeShare * share) return false;
+    if (reserve.botEscrow + escrow > reserve.aura * share) return false;
+    const p = { b, st, shares, collateral, escrow, expiresAt: t + config.shortDurationHours * HOUR };
+    if (underwater({ a: exec.newAuraReserve, s: exec.newShareReserve }, p)) return false;
+    p.id = Number(insertShort.run(b.id, st.id, shares, gross.pricePerShare, collateral, escrow, t, p.expiresAt).lastInsertRowid);
+    insertShortTrade.run(p.id, 'OPEN', shares, gross.pricePerShare, exec.priceAfter, gross.aura - exec.aura, -collateral, 0, 0, t);
+    b.cash -= collateral;
+    b.shortCollateral += collateral;
+    b.shorts.push(p);
+    st.shorts.push(p);
+    reserve.botEscrow += escrow;
+    st.a = exec.newAuraReserve;
+    st.s = exec.newShareReserve;
+    insertPrice.run(st.id, exec.priceAfter, sqlTimeMs(t));
+    shortStats.opened++;
+    return true;
+  };
+
+  // Buys the shares back and pays out what's left of collateral + escrow, like settle() in shorts.js.
+  const settleShort = (p, kind, t) => {
+    const { st, b } = p;
+    const q = quoteBuy(poolOf(st), p.shares, fee);
+    const gross = quoteBuy(poolOf(st), p.shares);
+    const pnl = p.escrow - q.aura;
+    const payout = Math.max(0, p.collateral + pnl);
+    const deficit = Math.max(0, -p.collateral - pnl);
+    reserve.aura -= deficit;
+    reserve.deficits += deficit;
+    reserve.botEscrow -= p.escrow;
+    b.cash += payout;
+    b.shortCollateral -= p.collateral;
+    b.shorts.splice(b.shorts.indexOf(p), 1);
+    st.shorts.splice(st.shorts.indexOf(p), 1);
+    finishShort.run(kind === 'CLOSE' ? 'CLOSED' : kind, kind, t, p.id);
+    insertShortTrade.run(p.id, kind, p.shares, gross.pricePerShare, q.priceAfter, q.aura - gross.aura, payout, payout - p.collateral, deficit, t);
+    st.a = q.newAuraReserve;
+    st.s = q.newShareReserve;
+    insertPrice.run(st.id, q.priceAfter, sqlTimeMs(t));
+    shortStats[kind]++;
+  };
+
+  // After any price rise: settle shorts that have lost too much, one at a time, repricing in between.
+  const liquidate = (st, t) => {
+    for (let p = st.shorts.find((x) => underwater(st, x)); p; p = st.shorts.find((x) => underwater(st, x))) {
+      settleShort(p, p.expiresAt <= t ? 'EXPIRED' : 'LIQUIDATED', t);
+    }
+  };
+
+  // Each step: shorts expire after 48 h, and shorters cover when the price is back at fair value,
+  // when they're well up, or when it runs against them.
+  const allShorts = () => bots.flatMap((b) => b.shorts);
+
+  // One short trade by bot `b`: cover one of their shorts, or open a new one on the most
+  // overpriced of a few memes that catch their eye.
+  const shortAction = (b, t, weights, totalWeight, targets) => {
+    if (b.shorts.length && (b.shorts.length >= maxOpenShorts(b.shortFrac) || r.next() < 0.45)) {
+      // the one that's done best or worst gets attention first
+      const scored = b.shorts.map((p) => ({ p, profit: (p.escrow - buybackCost(p.st, p.shares)) / p.collateral }));
+      scored.sort((x, y) => Math.abs(y.profit) - Math.abs(x.profit));
+      const { p } = r.next() < 0.6 ? scored[0] : r.pick(scored);
+      const st = p.st;
+      settleShort(p, 'CLOSE', t);
+      if (st.shorts.length) liquidate(st, t);
+      return true;
+    }
+    let best = -1;
+    let bestGap = Infinity;
+    for (let k = 0; k < 3; k++) {
+      let roll = r.next() * totalWeight;
+      let i = 0;
+      while (i < stocks.length - 1 && roll >= weights[i]) roll -= weights[i++];
+      const st = stocks[i];
+      if ((st.listAt && !st.listed) || isRetired(st.symbol)) continue;
+      const gap = Math.log(targets[i] / (st.a / st.s));
+      if (gap < bestGap) [best, bestGap] = [i, gap];
+    }
+    if (best < 0 || b.cash < 500) return false;
+    const amount = b.cash * clamp(0.04 * b.size * Math.exp(0.5 * r.normal()), 0.01, 0.25);
+    return openShort(b, stocks[best], Math.min(amount, 15_000), t);
+  };
+  const reviewShorts = (t, targets) => {
+    for (const p of allShorts()) {
+      const st = p.st;
+      if (p.expiresAt <= t) {
+        settleShort(p, 'EXPIRED', t);
+        if (st.shorts.length) liquidate(st, t);
+        continue;
+      }
+      if (r.next() > 0.01 * rhythm(t)) continue; // not looking right now (most covers are their own trades)
+      const i = stocks.indexOf(st);
+      const gap = Math.log(targets[i] / (st.a / st.s));
+      const profit = (p.escrow - buybackCost(st, p.shares)) / p.collateral;
+      const stop = p.b.paperHands ? -0.12 : -0.3;
+      if ((gap > 0.02 && r.next() < 0.3) || profit > 0.25 || profit < stop) {
+        settleShort(p, 'CLOSE', t);
+        if (st.shorts.length) liquidate(st, t);
+      }
+    }
+  };
+
+  // A bot lists a meme: the listing pool opens and the listing cost buys the creator's first
+  // shares, exactly like createListing() in listing.js.
+  const listMeme = (stIdx, st, at) => {
+    const cost = config.listingCost;
+    const b =
+      pickActiveBot((c) => c.cash >= cost * 3 && !c.listedMeme) ??
+      active.find((c) => c.leave > at && c.cash >= cost && !c.listedMeme);
+    if (!b) return;
+    const shares = Math.floor(st.s - (st.a * st.s) / (st.a + cost / (1 + fee)) + 1e-9); // whole shares the cost pays for
+    const paid = quoteBuy({ aura_reserve: st.a, share_reserve: st.s }, shares, fee).aura;
+    const s1 = st.s - shares;
+    b.cash -= paid;
+    st.a += paid;
+    st.s = s1;
+    b.holdings.set(stIdx, { shares, cost: paid, entry: shares * st.startPrice });
+    st.holders.push(b);
+    insertPrice.run(st.id, st.startPrice, sqlTimeMs(at - 1));
+    insertTrade.run(b.id, st.id, 'buy', shares, paid, paid / shares, st.a / st.s, sqlTime(at));
+    insertPrice.run(st.id, st.a / st.s, sqlTimeMs(at));
+    tradeCount++;
+    st.listed = true;
+    st.listAt = at;
+    st.creator = b;
+    st.lockUntil = at + config.creatorLockHours * HOUR;
+    b.listedMeme = true;
   };
 
   let currentT = start;
@@ -365,6 +579,7 @@ export function simulate(db, options = {}) {
     currentT = t;
     const x = step / steps;
     while (nextJoin < bots.length && bots[nextJoin].join <= t) active.push(bots[nextJoin++]);
+    for (const i of relisted) if (!stocks[i].listed && stocks[i].listAt <= t) listMeme(i, stocks[i], Math.floor(stocks[i].listAt));
 
     let marketMood = 0;
     let fear = 0;
@@ -382,6 +597,12 @@ export function simulate(db, options = {}) {
     for (let i = 0; i < stocks.length; i++) {
       const st = stocks[i];
       st.ou += -1.0 * st.ou * dtDays + st.vol * Math.sqrt(dtDays) * r.normal();
+      if (st.listAt && !st.listed) {
+        weights[i] = 0;
+        targets[i] = st.startPrice;
+        gaps[i] = 0;
+        continue;
+      }
       const lt = logTarget(st, x, t, marketMood);
       targets[i] = Math.exp(lt);
       gaps[i] = lt - Math.log(st.a / st.s);
@@ -390,23 +611,35 @@ export function simulate(db, options = {}) {
       totalWeight += w;
     }
 
+    reviewShorts(t, targets);
+
     const liveWeight = active.reduce((sum, b) => (b.leave > t ? sum + b.activity : sum), 0);
     const n = r.poisson(ratePerWeightStep * liveWeight * rhythm(t));
     const offsets = Array.from({ length: n }, () => r.next() * stepMs).sort((p, q) => p - q);
 
     for (const off of offsets) {
       const tt = Math.floor(t + off);
+      // Some of the trading is shorting: a bot picked by how active they are, who shorts in
+      // their share of trades. The rest picks buyers and sellers the other way round (below).
+      if (opts.shortShare > 0) {
+        const sb = pickActiveBot(() => true);
+        if (sb && r.next() < sb.shortFrac) {
+          shortAction(sb, tt, weights, totalWeight, targets);
+          continue;
+        }
+      }
       // which stock gets traded: popular ones, hyped ones, and ones far from fair price
       let roll = r.next() * totalWeight;
       let i = 0;
       while (i < stocks.length - 1 && roll >= weights[i]) roll -= weights[i++];
       const st = stocks[i];
+      if (st.listAt && !st.listed) continue;
       const price = st.a / st.s;
       const gap = Math.log(targets[i] / price);
       const k = st.a * st.s;
 
       if (r.next() < sigmoid(7 * gap + 0.1)) {
-        const b = pickActiveBot((c) => c.cash > 50);
+        const b = pickActiveBot((c) => c.cash > 50 && r.next() >= c.shortFrac); // short-heavy bots buy less
         if (!b) continue;
         const usual = b.cash * clamp(0.05 * b.size * Math.exp(0.5 * r.normal()), 0.01, 0.7);
         let amount;
@@ -422,7 +655,7 @@ export function simulate(db, options = {}) {
         let b = null;
         for (let tries = 0; tries < 10 && !b; tries++) {
           const c = r.pick(st.holders);
-          if (c.leave > tt) b = c;
+          if (c.leave > tt && r.next() >= c.shortFrac) b = c;
         }
         if (!b) continue;
         const held = b.holdings.get(i).shares;
@@ -444,7 +677,15 @@ export function simulate(db, options = {}) {
   const updateStock = db.prepare(
     'UPDATE stocks SET starting_price = ?, aura_reserve = ?, share_reserve = ?, created_at = ? WHERE id = ?',
   );
-  for (const st of stocks) updateStock.run(st.startPrice, st.a, st.s, sqlTime(start), st.id);
+  const updateListed = db.prepare(`
+    UPDATE stocks SET starting_price = ?, aura_reserve = ?, share_reserve = ?, created_at = ?, creator_id = ?, creator_locked_until = ?
+    WHERE id = ?`);
+  for (const st of stocks) {
+    if (!st.listAt) updateStock.run(st.startPrice, st.a, st.s, sqlTime(start), st.id);
+    else if (st.listed) {
+      updateListed.run(st.startPrice, st.a, st.s, sqlTime(st.listAt), st.creator.id, new Date(st.lockUntil).toISOString(), st.id);
+    } else throw new Error(`No bot could list ${st.symbol}`);
+  }
   const updateBot = db.prepare('UPDATE users SET aura = ? WHERE id = ?');
   const insertHolding = db.prepare(
     'INSERT INTO holdings (user_id, stock_id, shares, cost_basis, entry_basis, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -456,6 +697,11 @@ export function simulate(db, options = {}) {
       insertHolding.run(b.id, stocks[i].id, h.shares, h.cost, h.entry, lastTradeAt.get(b.id, stocks[i].id).at);
     }
   }
+
+  // Shorts still open: the reserve's losses, expiry warnings, and each meme's settlement budget.
+  db.prepare('UPDATE short_reserve SET aura = aura - ? WHERE id = 1').run(reserve.deficits);
+  db.prepare("UPDATE short_positions SET warned_at = ? WHERE status = 'OPEN' AND expires_at <= ?").run(end, end + HOUR);
+  for (const st of stocks) if (st.shorts.length) liquidateShorts(db, st.id, end);
 
   // ---- summary
   const ratios = stocks.map((st) => st.a / st.s / st.target).sort((p, q) => p - q);
@@ -474,6 +720,8 @@ export function simulate(db, options = {}) {
     to: new Date(end).toISOString(),
     bots: bots.length,
     trades: tradeCount,
+    shorts: { ...shortStats, open: allShorts().length, reserveLoss: reserve.deficits },
+    relisted: relisted.map((i) => ({ symbol: stocks[i].symbol, by: stocks[i].creator?.name, at: new Date(stocks[i].listAt).toISOString() })),
     stocks: stocks.length,
     priceVsRating: { min: ratios[0], median: mid(ratios), max: ratios[ratios.length - 1] },
     within15pct: ratios.filter((x) => Math.abs(x - 1) <= 0.15).length,
@@ -486,7 +734,9 @@ export function simulate(db, options = {}) {
 // Wipes market activity so the simulation can run again: trades, holdings, price history,
 // reactions, bot accounts, player listings and reports. Real accounts are kept and get their
 // starting aura back, and any removed catalogue meme is listed again.
-export function resetMarket(db) {
+export function resetMarket(db, { keepBots = false } = {}) {
+  // Catalogue memes that bots listed in a simulated history go back to being plain catalogue memes.
+  db.exec('UPDATE stocks SET creator_id = NULL, creator_locked_until = NULL WHERE creator_id IN (SELECT id FROM users WHERE is_bot = 1)');
   db.exec(`
     DELETE FROM short_trades;
     DELETE FROM short_positions;
@@ -495,11 +745,11 @@ export function resetMarket(db) {
     DELETE FROM trades;
     DELETE FROM holdings;
     DELETE FROM price_history;
-    DELETE FROM users WHERE is_bot = 1;
     DELETE FROM stock_reports;
     DELETE FROM delistings;
-    DELETE FROM stocks WHERE creator_id IS NOT NULL;
     UPDATE stocks SET status = 'active', delisted_at = NULL;`);
+  if (!keepBots) db.exec('DELETE FROM users WHERE is_bot = 1');
+  db.exec('DELETE FROM stocks WHERE creator_id IS NOT NULL');
   db.prepare('UPDATE short_reserve SET aura = ? WHERE id = 1').run(config.shortInitialReserve);
   db.prepare('UPDATE users SET aura = ?, starting_aura = ?').run(config.startingAura, config.startingAura);
 }
@@ -577,6 +827,13 @@ const HELP = `Generate backdated market history (bots trading through the real A
   --days N        how many days of history (default ${DEFAULTS.days})
   --trades N      roughly how many trades (default ${DEFAULTS.trades})
   --seed N        random seed (default ${DEFAULTS.seed})
+  --bot-aura N    each bot's starting aura (default ${DEFAULTS.botAura})
+  --relist N      leave out N random catalogue memes and have bots list them, one by one,
+                  during the history (they show up on those bots' profiles)
+  --short-share F let bots short, using at most this share (0-1) of the short reserve and
+                  short-interest caps, like the live bots' BOT_SHORT_SHARE (default 0: no shorts)
+  --short-reserve N  set the shared short reserve to N aura first (room for all those shorts)
+  --keep-bots     reuse the bot accounts already in the database (same names and ids)
   --reset         wipe trades, holdings, price history and bots first; real users keep
                   their accounts but go back to the starting aura
   --verify        only check that the existing data is consistent
@@ -593,6 +850,14 @@ function parseArgs(argv) {
     if (a === '--help' || a === '-h') out.help = true;
     else if (a === '--reset') out.reset = true;
     else if (a === '--verify') out.verifyOnly = true;
+    else if (a === '--keep-bots') out.keepBots = true;
+    else if (a === '--bot-aura') out.botAura = Number(argv[++i]);
+    else if (a === '--relist') out.relist = Number(argv[++i]);
+    else if (a === '--short-reserve') out.shortReserve = Number(argv[++i]);
+    else if (a === '--short-share') {
+      out.shortShare = Number(argv[++i]);
+      if (!(out.shortShare >= 0 && out.shortShare <= 1)) throw new Error('--short-share takes a number from 0 to 1');
+    }
     else if (a === '--advance') out.advance = Number(String(argv[++i]).replace(/d$/, ''));
     else if (['--bots', '--days', '--trades', '--seed'].includes(a)) out[a.slice(2)] = Number(argv[++i]);
     else throw new Error(`Unknown option ${a}`);
@@ -636,10 +901,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(1);
   }
   const t0 = Date.now();
-  const summary = transaction(db, () => {
-    if (args.reset) resetMarket(db);
-    return simulate(db, args);
-  });
+  if (args.reset) {
+    transaction(db, () => resetMarket(db, { keepBots: args.keepBots }));
+    seed(db); // brings back any catalogue meme the reset removed
+  }
+  const summary = transaction(db, () => simulate(db, args));
   const problems = verifyMarket(db);
   const pct = (x) => `${(x * 100).toFixed(1)}%`;
   console.log(`Simulated ${summary.trades} trades by ${summary.bots} bots on ${summary.stocks} stocks`);
@@ -653,6 +919,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(
     `  bot net worth: min ${Math.round(summary.botNetWorth.min)}, median ${Math.round(summary.botNetWorth.median)}, max ${Math.round(summary.botNetWorth.max)}; ${pct(summary.botAuraLeft)} of bot aura unspent`,
   );
+  const sh = summary.shorts;
+  console.log(`  shorts: ${sh.opened} opened, ${sh.CLOSE} covered, ${sh.EXPIRED} expired, ${sh.LIQUIDATED} liquidated, ${sh.open} still open; reserve lost ${Math.round(sh.reserveLoss)}`);
+  for (const l of summary.relisted) console.log(`  ${l.symbol} listed by ${l.by} at ${l.at}`);
   console.log(problems.length ? `  CONSISTENCY PROBLEMS:\n${problems.slice(0, 20).join('\n')}` : '  consistency check passed');
   process.exit(problems.length ? 1 : 0);
 }

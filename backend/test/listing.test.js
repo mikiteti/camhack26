@@ -99,8 +99,11 @@ test('listing a meme costs the listing fee, which buys the creator their first s
   assert.equal(listed.startingPrice, config.listingStartPrice);
   assert.ok(listed.price > listed.startingPrice, 'the creator buy lifts the price');
   assert.ok(listed.price < listed.startingPrice * 1.15);
-  close(r.body.aura, config.startingAura - 10_000);
-  close(auraOf(creator.id), config.startingAura - 10_000);
+  // The listing fee buys whole shares, so it costs at most 10,000, and less than one share under it.
+  assert.ok(Number.isInteger(r.body.shares), `${r.body.shares} shares`);
+  const paid = config.startingAura - r.body.aura;
+  assert.ok(paid <= 10_000 && paid > 10_000 - listed.price, `paid ${paid}`);
+  close(auraOf(creator.id), r.body.aura, 1e-4);
 
   // The content check saw the text and the re-encoded picture.
   const call = moderationCalls.at(-1);
@@ -123,7 +126,7 @@ test('listing a meme costs the listing fee, which buys the creator their first s
   const trades = await creator('GET', '/trades');
   assert.equal(trades.body.trades[0].symbol, 'ZZPG');
   assert.equal(trades.body.trades[0].side, 'buy');
-  close(trades.body.trades[0].aura_amount, 10_000);
+  close(trades.body.trades[0].aura_amount, paid, 1e-4);
 
   // On the market, with a price chart that starts at the listing price.
   const list = await creator('GET', '/stocks');
@@ -442,13 +445,13 @@ test('the bar scales with daily players per listed meme, with a floor', async ()
     assert.equal(reportsNeeded(db), expected);
     // Another daily player raises it; bots don't.
     const p = await player();
-    await p('POST', '/stocks/CAPY/buy', { aura: 20 });
+    await p('POST', '/stocks/CAPY/buy', { aura: 500 });
     assert.equal(reportsNeeded(db), Math.ceil((1000 * realTraders()) / memes()));
     assert.ok(reportsNeeded(db) > expected);
     const bot = await player();
     db.prepare('UPDATE users SET is_bot = 1 WHERE id = ?').run(bot.id);
     const before = reportsNeeded(db);
-    await bot('POST', '/stocks/CAPY/buy', { aura: 20 });
+    await bot('POST', '/stocks/CAPY/buy', { aura: 500 });
     assert.equal(reportsNeeded(db), before);
   } finally {
     config.delistReportFactor = factor;

@@ -20,7 +20,7 @@ test('live bots trade at the requested rate, through the real bookkeeping', () =
   const live = createLiveBots(db, { tps: 4, flat: true, seed: 9, log: () => {} });
   run(live, Date.UTC(2026, 10, 30, 12), 30 * 60);
 
-  const trades = db.prepare('SELECT user_id, aura_amount, side FROM trades WHERE id > ?').all(before);
+  const trades = db.prepare('SELECT user_id, aura_amount, side, price_per_share FROM trades WHERE id > ?').all(before);
   const target = 4 * 30 * 60;
   assert.ok(Math.abs(trades.length - target) < target * 0.15, `${trades.length} trades, wanted about ${target}`);
   assert.equal(live.stats.trades, trades.length);
@@ -30,8 +30,13 @@ test('live bots trade at the requested rate, through the real bookkeeping', () =
   assert.ok(trades.every((t) => bots.has(t.user_id)));
   assert.ok(new Set(trades.map((t) => t.user_id)).size > 100);
   // People like round numbers.
-  // (A buy of "Â5,000 worth" costs a hair under 5,000: shares are rounded down to 4 decimals.)
-  const round = trades.filter((t) => t.side === 'buy' && /^(1|15|2|25|3|4|5|6|75|8)0+$/.test(String(Math.round(t.aura_amount))));
+  // (A buy of "Â5,000 worth" buys the nearest whole number of shares, so it costs within half a share of 5,000.)
+  const twoDigits = (x) => { const m = 10 ** (Math.floor(Math.log10(x)) - 1); return Math.round(x / m) * m; };
+  const round = trades.filter((t) => {
+    if (t.side !== 'buy') return false;
+    const nice = twoDigits(t.aura_amount);
+    return /^(1|15|2|25|3|4|5|6|75|8)0+$/.test(String(Math.round(nice))) && Math.abs(t.aura_amount - nice) <= t.price_per_share / 2 + 0.01;
+  });
   assert.ok(round.length > trades.length * 0.1, `only ${round.length} round buys`);
   // Some bots short memes and cover them again, through the real short positions.
   const shortTrades = db.prepare('SELECT kind, COUNT(*) AS n FROM short_trades GROUP BY kind').all();

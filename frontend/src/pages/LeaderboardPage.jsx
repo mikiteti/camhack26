@@ -1,6 +1,6 @@
 // Leaderboard: every trader ranked by a metric you pick (net worth, 24h / 7d gains, return,
 // trades, volume, best pick). Simulated traders are hidden unless you switch them on.
-import { IconArrowDown, IconArrowUp, IconRobot, IconTrophy } from '@tabler/icons-react'
+import { IconArrowDown, IconArrowUp, IconRobot, IconSearch, IconTrophy, IconX } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtCompact, fmtPct, fmtSigned } from '../lib/format.js'
@@ -45,8 +45,17 @@ export function LeaderboardPage() {
   const [asc, setAsc] = useState(false)
   const [bots, setBots] = useStoredState('lb.bots', false)
   const [limit, setLimit] = useState(PAGE)
+  const [search, setSearch] = useState('')
+  const [q, setQ] = useState('') // what's actually searched, a moment after typing stops
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setQ(search.trim())
+      setLimit(PAGE)
+    }, 250)
+    return () => clearTimeout(t)
+  }, [search])
 
-  const params = `sort=${sort}&order=${asc ? 'asc' : 'desc'}&bots=${bots ? 1 : 0}&limit=${limit}`
+  const params = `sort=${sort}&order=${asc ? 'asc' : 'desc'}&bots=${bots ? 1 : 0}&limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ''}`
   const lb = usePoll(() => api.leaderboard(params), 30000, [params, user?.id], { keepPrevious: true })
   const rows = lb.data?.leaderboard
   const me = lb.data?.me
@@ -106,7 +115,29 @@ export function LeaderboardPage() {
         ))}
       </div>
 
-      {me && <MyRank me={me} sort={sort} total={lb.data.total} />}
+      <label className="relative block max-w-sm">
+        <IconSearch size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search traders by name"
+          aria-label="Search traders by name"
+          className="w-full rounded-full bg-ink-900 py-2 pl-9 pr-9 text-sm ring-1 ring-ink-700 placeholder:text-ink-400 focus:outline-accent [&::-webkit-search-cancel-button]:hidden"
+        />
+        {search && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => setSearch('')}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer text-ink-400 hover:text-ink-100"
+          >
+            <IconX size={15} />
+          </button>
+        )}
+      </label>
+
+      {me && !q && <MyRank me={me} sort={sort} total={lb.data.total} />}
 
       {lb.error && !rows && <ErrorNote>Couldn’t load the leaderboard: {lb.error.message}</ErrorNote>}
 
@@ -139,7 +170,9 @@ export function LeaderboardPage() {
               {rows && rows.length === 0 && (
                 <tr className="border-t border-ink-800">
                   <td colSpan={9} className="px-5 py-10 text-center text-ink-400">
-                    No traders yet. {!bots && 'Switch on bots to see the simulated market.'}
+                    {q
+                      ? <>No traders match “{q}”.{!bots && ' Switch on bots to search them too.'}</>
+                      : <>No traders yet. {!bots && 'Switch on bots to see the simulated market.'}</>}
                   </td>
                 </tr>
               )}
@@ -149,7 +182,7 @@ export function LeaderboardPage() {
         {rows && (
           <div className="flex items-center justify-between gap-3 border-t border-ink-800 px-4 py-3 text-xs text-ink-400 sm:px-5">
             <span>
-              Showing {rows.length} of {lb.data.total} traders{lb.data.bots ? ' (bots included)' : ''}
+              Showing {rows.length} of {lb.data.total} {q ? `traders matching “${q}”` : 'traders'}{lb.data.bots ? ' (bots included)' : ''}
             </span>
             {rows.length < lb.data.total && limit < MAX && (
               <Button variant="secondary" className="px-4 py-1.5 text-xs" onClick={() => setLimit((l) => Math.min(l + PAGE, MAX))}>

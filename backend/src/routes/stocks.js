@@ -264,7 +264,12 @@ export function stockRoutes(db, { moderate = defaultModerate } = {}) {
       const fresh = getStock.get(stock.symbol); // re-read inside the transaction
       if (fresh.status === 'delisted') throw Object.assign(new AmmError(DELISTED), { status: 410 });
       // Buy either a number of shares, or as many shares as an aura amount pays for.
-      const shares = req.body?.aura != null ? sharesFromAura(fresh, req.body.aura) : parseShares(req.body?.shares);
+      let shares = req.body?.aura != null ? sharesFromAura(fresh, req.body.aura) : parseShares(req.body?.shares);
+      if (req.body?.aura != null && shares > 1) {
+        // Rounding to the nearest share can go a little over what you have: then buy one fewer.
+        const { aura: have } = db.prepare('SELECT aura FROM users WHERE id = ?').get(req.user.id);
+        if (quoteBuy(fresh, shares, config.tradeFee).aura > have) shares -= 1;
+      }
       const { q, aura } = buyShares(db, req.user.id, fresh, shares);
       return { trade: publicQuote(fresh, q), aura: round(aura, 2) };
     });
@@ -302,7 +307,7 @@ function sharesFromAura(stock, raw) {
   const aura = Number(raw);
   if (!Number.isFinite(aura) || aura <= 0) throw new AmmError('aura must be a positive number');
   const shares = sharesForAura(stock, aura, config.tradeFee);
-  if (!(shares > 0)) throw new AmmError('That is not enough aura for a single share');
+  if (!(shares >= 1)) throw new AmmError('That is not enough aura for a single share');
   return shares;
 }
 
@@ -311,13 +316,13 @@ function sharesForAuraBack(stock, raw) {
   if (!Number.isFinite(aura) || aura <= 0) throw new AmmError('aura must be a positive number');
   const shares = sharesForPayout(stock, aura, config.tradeFee);
   if (!Number.isFinite(shares)) throw new AmmError(`The ${stock.symbol} pool can't pay out that much`);
-  return Math.max(shares, 0.0001);
+  return shares;
 }
 
 export function parseShares(raw) {
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0) throw new AmmError('shares must be a positive number');
-  if (round(n) !== n || !Number.isSafeInteger(Math.round(n * 10_000))) throw new AmmError('shares can have at most 4 decimal places');
+  if (!Number.isSafeInteger(n)) throw new AmmError('shares must be a whole number');
   return n;
 }
 
@@ -345,7 +350,7 @@ export function publicStock(s, referencePrice) {
     changePercent24h: round(((price - ref) / ref) * 100, 2),
     sharesInPool: round(s.share_reserve),
     shortInterest: round(s.short_interest ?? 0),
-    maxTradeShares: Math.floor(s.share_reserve * config.maxTradeShare * 10_000) / 10_000,
+    maxTradeShares: Math.floor(s.share_reserve * config.maxTradeShare),
     auraInPool: round(s.aura_reserve, 2),
     // Total valuation: today's price times every share in existence (in the pool plus held by traders).
     totalShares: round(s.share_reserve + (s.held ?? 0) - (s.short_interest ?? 0)),

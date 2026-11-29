@@ -245,16 +245,20 @@ test('a fresh position is not shown as a loss just because of the fee', async ()
   assert.ok(Math.abs(after.avgCost - h.avgCost) < 1e-3, 'selling keeps the average entry price');
 });
 
-test('buying by aura amount spends at most that much, and one trade is capped at 5% of the pool', async () => {
+test('buying by aura amount buys the nearest whole number of shares, and one trade is capped at 5% of the pool', async () => {
   const api = client();
   await api('POST', '/auth/register', { username: 'spender', password: 'secret123' });
   const q = await api('GET', '/stocks/SGMA/quote?side=buy&aura=1000');
   assert.equal(q.status, 200);
-  assert.ok(q.body.quote.aura <= 1000 && q.body.quote.aura > 999, `quote costs ${q.body.quote.aura}`);
+  const half = q.body.quote.pricePerShare / 2;
+  assert.ok(Number.isInteger(q.body.quote.shares), `${q.body.quote.shares} shares`);
+  assert.ok(Math.abs(q.body.quote.aura - 1000) <= half + 0.01, `quote costs ${q.body.quote.aura}`);
   const r = await api('POST', '/stocks/SGMA/buy', { aura: 1000 });
   assert.equal(r.status, 200);
+  assert.equal(r.body.trade.shares, q.body.quote.shares);
   const me = (await api('GET', '/auth/me')).body.user;
-  assert.ok(START - me.aura <= 1000 && START - me.aura > 999);
+  assert.ok(Math.abs(START - me.aura - 1000) <= half + 0.01);
+  assert.equal((await api('POST', '/stocks/SGMA/buy', { shares: 1.5 })).status, 400);
   assert.equal((await api('POST', '/stocks/SGMA/buy', { aura: -5 })).status, 400);
 
   const { stock } = (await api('GET', '/stocks/SGMA')).body;
@@ -263,7 +267,7 @@ test('buying by aura amount spends at most that much, and one trade is capped at
   assert.match(tooBig.body.error, /at most 5% of the pool/);
 });
 
-test('dumping by aura amount pays at least that much, and a near-total dump leaves no dust', async () => {
+test('dumping by aura amount sells the nearest whole number of shares, and a near-total dump leaves no dust', async () => {
   const api = client();
   await api('POST', '/auth/register', { username: 'dumper', password: 'secret123' });
   await api('POST', '/stocks/SGMA/buy', { aura: 5000 });
@@ -271,15 +275,17 @@ test('dumping by aura amount pays at least that much, and a near-total dump leav
 
   const q = await api('GET', '/stocks/SGMA/quote?side=sell&aura=1000');
   assert.equal(q.status, 200);
-  assert.ok(q.body.quote.aura >= 1000 && q.body.quote.aura < 1001, `quote pays ${q.body.quote.aura}`);
+  const half = q.body.quote.pricePerShare / 2;
+  assert.ok(Number.isInteger(q.body.quote.shares));
+  assert.ok(Math.abs(q.body.quote.aura - 1000) <= half + 0.01, `quote pays ${q.body.quote.aura}`);
   const before = (await api('GET', '/auth/me')).body.user.aura;
   const r = await api('POST', '/stocks/SGMA/sell', { aura: 1000 });
   assert.equal(r.status, 200);
-  assert.ok(r.body.aura - before >= 1000 && r.body.aura - before < 1001);
+  assert.ok(Math.abs(r.body.aura - before - 1000) <= half + 0.01);
 
   // Asking for more than the position pays is refused.
   const { sellValue } = await owned();
-  assert.equal((await api('POST', '/stocks/SGMA/sell', { aura: sellValue + 50 })).status, 400);
+  assert.equal((await api('POST', '/stocks/SGMA/sell', { aura: sellValue + 5 * q.body.quote.pricePerShare })).status, 400);
   // Asking for (just under) everything sells everything.
   assert.equal((await api('POST', '/stocks/SGMA/sell', { aura: sellValue - 0.005 })).status, 200);
   assert.equal(await owned(), undefined);

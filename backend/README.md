@@ -43,6 +43,10 @@ npm run simulate -- --verify        # just check the existing data is consistent
 npm run simulate -- --advance 7     # fast-forward a week: everything moves 7 days into the past,
                                     # then the bots trade from then until now (back up the DB first)
 npm run simulate -- --bots 500 --days 14 --trades 40000 --seed 7
+npm run simulate -- --reset --keep-bots --bot-aura 100000 --relist 20 --short-share 0.8 --short-reserve 20000000 --days 28 --trades 242000
+                                    # same bot accounts, 100k aura each; 20 catalogue memes start out missing
+                                    # and bots list them one by one over the 4 weeks (they show on those bots' profiles);
+                                    # bots also short, cover, expire and get liquidated along the way
 
 # inside the dev Docker setup (from the repo root)
 docker compose -f docker-compose.dev.yml exec backend npm run simulate -- --reset
@@ -76,7 +80,7 @@ The bots don't use the site: trades are written straight to the database, arrivi
 - Each bot keeps the same personality across restarts (it comes from the bot's id): how often it trades (some lurkers barely do), how big it goes (a few whales), two to five favourite memes, paper hands that panic-sell in a dip, and a style: buying what looks cheap, chasing what's moving, or just yoloing.
 - They look at their own bags, their favourites, or whatever is buzzing, and buy or sell from there. Broke bots sell more, flush ones buy more.
 - Round amounts: "Â5,000 worth", "sell half", "sell 50".
-- About a quarter of the bots also short memes they think are overpriced (small, at most two open each) and cover later, through the same short engine as players. Together they use at most half of the short limits (the shared short reserve and each meme's caps), so real players can always short too. Change that with `--short-share` / `BOT_SHORT_SHARE` (0 turns bot shorting off).
+- Bots short too, through the same short engine as players, in a mix fixed by each bot's id (`src/shortMix.js`, the same in the simulation): 40% only buy and sell, 25% short in 15% of their trades, 20% in half, 10% in 75%, and 5% only short. A short trade covers one of their shorts or shorts the most overpriced of a few memes in view (up to Â15,000, a few open at once). Together bots use at most half of the short limits (the shared short reserve and each meme's caps), so real players can always short too. Change that with `--short-share` / `BOT_SHORT_SHARE` (0 turns bot shorting off).
 - Each meme's fair price wanders around its aura rating with hype spikes, panic sells and market-wide crashes and rallies arriving at random, and bots trade towards it, so prices keep moving without running away. Player-listed memes start with their current price as their fair price.
 
 Every bot trade goes through the same code as a player's trade (`src/trade.js`) in its own short transaction, re-reading the pool and the bot's balance first, so it's safe to run while the server is live and players are trading. Bot trades are real trades with real timestamps, so they show up in charts, news, the leaderboard (with `?bots=1`) and `npm run simulate -- --verify` stays clean. If bots skip trades (say, a broke bot), the rate quietly nudges itself back to the target.

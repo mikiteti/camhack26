@@ -56,14 +56,20 @@ export function sharesForPayout(stock, aura, fee = 0) {
   if (gross >= stock.aura_reserve) return Infinity;
   const k = stock.aura_reserve * stock.share_reserve;
   const shares = k / (stock.aura_reserve - gross) - stock.share_reserve;
-  return Math.ceil(shares * 10_000 - 1e-7) / 10_000;
+  return Math.max(1, Math.round(shares)); // shares trade whole: the nearest whole number of shares
 }
 
-// Most shares `aura` can buy (fee included), rounded down to 4 decimal places.
-export function sharesForAura(stock, aura, fee = 0) {
+// How many shares `aura` buys (fee included), exactly, before rounding to whole shares.
+export function exactSharesForAura(stock, aura, fee = 0) {
   const k = stock.aura_reserve * stock.share_reserve;
-  const shares = stock.share_reserve - k / (stock.aura_reserve + aura / (1 + fee));
-  return Math.floor(shares * 10_000 + 1e-7) / 10_000;
+  return stock.share_reserve - k / (stock.aura_reserve + aura / (1 + fee));
+}
+
+// Shares trade whole: `aura` buys the nearest whole number of shares (so it may cost a little
+// more or less than `aura`). Pass `{ floor: true }` to never go over `aura`.
+export function sharesForAura(stock, aura, fee = 0, { floor = false } = {}) {
+  const exact = exactSharesForAura(stock, aura, fee);
+  return floor ? Math.floor(exact + 1e-9) : Math.round(exact);
 }
 
 export function liquidationValue(stock, shares, fee = 0) {

@@ -2,7 +2,7 @@
 // The route in routes/stocks.js runs these in order, cheapest first, and only calls the paid-for
 // (well, rate-limited) moderation API once everything local has passed.
 import { config } from './config.js';
-import { round } from './amm.js';
+import { quoteBuy, round, sharesForAura } from './amm.js';
 import { artworkHashes, hammingDistance, SAME_PICTURE_BITS } from './images.js';
 
 export class ListingError extends Error {
@@ -138,10 +138,11 @@ export function createListing(db, userId, { name, symbol, description }, icon) {
   const price0 = config.listingStartPrice;
   const s0 = config.listingPoolShares;
   const a0 = price0 * s0;
-  const cost = config.listingCost;
-  const s1 = (a0 * s0) / (a0 + cost / (1 + fee));
+  // The listing cost buys the creator as many whole shares as it pays for, at their exact price.
+  const shares = sharesForAura({ aura_reserve: a0, share_reserve: s0 }, config.listingCost, fee, { floor: true });
+  const cost = quoteBuy({ aura_reserve: a0, share_reserve: s0 }, shares, fee).aura;
+  const s1 = s0 - shares;
   const a1 = a0 + cost;
-  const shares = s0 - s1;
   const lockedUntil = new Date(Date.now() + config.creatorLockHours * 3_600_000).toISOString();
 
   const { lastInsertRowid: stockId } = db

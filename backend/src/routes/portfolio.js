@@ -68,12 +68,22 @@ export function portfolioRoutes(db) {
     const list = ranked(sort, asc, bots);
     const meId = req.user?.id;
     const myIndex = list.indexOf.get(meId);
+    // ?q= finds traders by username or display name; they keep their real rank.
+    const q = String(req.query.q ?? '').trim().toLowerCase().slice(0, 40);
+    let positions = list.rows.map((_, i) => i);
+    if (q) {
+      positions = positions.filter((i) => {
+        const u = list.rows[i];
+        return u.username.toLowerCase().includes(q) || (u.displayName ?? '').toLowerCase().includes(q);
+      });
+    }
     res.json({
       sort,
       order: asc ? 'asc' : 'desc',
       bots,
-      total: list.rows.length,
-      leaderboard: list.rows.slice(offset, offset + limit).map((u, i) => publicRow(u, offset + i, meId)),
+      q,
+      total: positions.length,
+      leaderboard: positions.slice(offset, offset + limit).map((i) => publicRow(list.rows[i], i, meId)),
       // Your own row, so the page can show where you stand even off the first page.
       me: myIndex == null ? null : publicRow(list.rows[myIndex], myIndex, meId),
     });
@@ -155,6 +165,12 @@ export function portfolioOf(db, userId, includeShorts = false) {
   const holdingsValue = holdings.reduce((sum, h) => sum + h.sellValue, 0);
   const shorts = includeShorts ? shortPositionsOf(db, userId) : null;
   const shortValue = shorts ? shorts.reduce((sum, p) => sum + p.equity, 0) : shortValueOf(db, userId);
+  // Anyone can see someone's open shorts on their profile, like their holdings (read-only).
+  const openShorts = includeShorts
+    ? null
+    : shortPositionsOf(db, userId)
+      .filter((p) => p.status === 'OPEN')
+      .map(({ id, revision, expiryWarning, realised, closedAt, reason, ...p }) => p);
   return {
     aura: round(aura, 2),
     startingAura: starting_aura,
@@ -163,7 +179,7 @@ export function portfolioOf(db, userId, includeShorts = false) {
     shortValue: round(shortValue, 2),
     netWorth: round(aura + holdingsValue + shortValue, 2),
     holdings,
-    ...(includeShorts ? { shorts } : {}),
+    ...(includeShorts ? { shorts } : { openShorts }),
   };
 }
 
