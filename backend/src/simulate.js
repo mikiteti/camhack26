@@ -510,9 +510,13 @@ export function verifyMarket(db) {
   const problems = [];
   const close = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b));
 
+  // A bot's aura: what it started with, plus sales, minus buys, plus short cash flows
+  // (collateral locked when a short opens, payouts when it is covered or settled).
   for (const u of db.prepare(`
       SELECT u.id, u.username, u.aura, COALESCE(u.starting_aura, ${config.startingAura}) AS starting_aura,
-        COALESCE(SUM(CASE WHEN t.side = 'sell' THEN t.aura_amount ELSE -t.aura_amount END), 0) AS flow
+        COALESCE(SUM(CASE WHEN t.side = 'sell' THEN t.aura_amount ELSE -t.aura_amount END), 0)
+        + (SELECT COALESCE(SUM(st.aura_delta), 0) FROM short_trades st JOIN short_positions sp ON sp.id = st.position_id
+           WHERE sp.user_id = u.id) AS flow
       FROM users u LEFT JOIN trades t ON t.user_id = u.id WHERE u.is_bot = 1 GROUP BY u.id`).all()) {
     if (!close(u.aura, u.starting_aura + u.flow)) problems.push(`${u.username}: aura ${u.aura} != ${u.starting_aura + u.flow}`);
   }
