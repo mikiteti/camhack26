@@ -1,3 +1,4 @@
+import { WatchlistStar } from './WatchlistStar.jsx'
 // Achievement badges (backend: GET /achievements). Locked ones are greyed out with a lock.
 // Clicking a badge opens a popup with what it means, how to earn it, and when it was earned.
 import { IconCalendar, IconCheck, IconLock, IconX } from '@tabler/icons-react'
@@ -94,9 +95,10 @@ function earnedHow(id, detail) {
   if (!detail.startsWith('$')) return detail
   const symbol = detail.slice(1)
   const link = (
-    <a href={href.stock(symbol)} className="font-medium text-accent hover:underline">
-      {symbol}
-    </a>
+    <span className="inline-flex items-center gap-1">
+      <a href={href.stock(symbol)} className="font-medium text-accent hover:underline">{symbol}</a>
+      <WatchlistStar symbol={symbol} />
+    </span>
   )
   switch (id) {
     case 'down_bad':

@@ -1,3 +1,4 @@
+import { WatchlistStar } from '../components/WatchlistStar.jsx'
 // Leaderboard: every trader ranked by a metric you pick (net worth, 24h / 7d gains, return,
 // trades, volume, best pick). Simulated traders are hidden unless you switch them on.
 import { IconArrowDown, IconArrowUp, IconRobot, IconSearch, IconTrophy, IconX } from '@tabler/icons-react'
@@ -270,13 +271,16 @@ function Gain({ abs, pct }) {
 function BestPick({ pick }) {
   if (!pick) return <span className="text-ink-400">–</span>
   return (
-    <a href={href.stock(pick.symbol)} className="inline-flex items-center gap-2 hover:underline">
-      <MemeAvatar symbol={pick.symbol} size="sm" />
-      <span className="flex flex-col items-start leading-tight">
-        <span className="font-mono text-xs">{pick.symbol}</span>
-        <span className={`num text-[11px] ${textFor(pick.gainPct)}`}>{fmtPct(pick.gainPct)}</span>
-      </span>
-    </a>
+    <span className="inline-flex items-center gap-2">
+      <WatchlistStar symbol={pick.symbol} />
+      <a href={href.stock(pick.symbol)} className="inline-flex items-center gap-2 hover:underline">
+        <MemeAvatar symbol={pick.symbol} size="sm" />
+        <span className="flex flex-col items-start leading-tight">
+          <span className="font-mono text-xs">{pick.symbol}</span>
+          <span className={`num text-[11px] ${textFor(pick.gainPct)}`}>{fmtPct(pick.gainPct)}</span>
+        </span>
+      </a>
+    </span>
   )
 }
 

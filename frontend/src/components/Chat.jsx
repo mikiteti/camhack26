@@ -1,3 +1,4 @@
+import { WatchlistStar } from './WatchlistStar.jsx'
 // Chat-style inbox: a conversation list on the left, the full history with one person on the right.
 // Backend: GET /messages/threads, GET /messages/thread?with=, POST /messages, POST /messages/read.
 // Messages and reactions to each other's trades share one timeline.
@@ -260,9 +261,12 @@ function Conversation({ username, unread, onBack, onChange, onRead }) {
 function TradeTag({ trade, mine, username }) {
   // On my message, the trade is theirs (I'm commenting on their trade) unless it's my own.
   return (
-    <a href={href.stock(trade.symbol)} className="mb-1 inline-block text-[10px] text-ink-400 hover:text-ink-100">
-      about {mine ? `@${username}'s` : 'your'} {trade.side} of <span className="num">{fmtShares(trade.shares)}</span> {trade.symbol}
-    </a>
+    <span className="mb-1 inline-flex items-center gap-1.5">
+      <a href={href.stock(trade.symbol)} className="text-[10px] text-ink-400 hover:text-ink-100">
+        about {mine ? `@${username}'s` : 'your'} {trade.side} of <span className="num">{fmtShares(trade.shares)}</span> {trade.symbol}
+      </a>
+      <WatchlistStar symbol={trade.symbol} />
+    </span>
   )
 }
 
@@ -298,7 +302,7 @@ function ReactionEvent({ item, username }) {
         {Icon && <Icon size={13} className="mt-px shrink-0 text-meme-yellow" />}
         <span>
           {item.mine ? 'You' : `@${username}`} reacted <span className="meme-text font-medium">{r?.label ?? item.reaction}</span> to{' '}
-          {item.mine ? `@${username}'s` : 'your'} {item.trade.side} of <span className="num">{fmtShares(item.trade.shares)}</span> {item.trade.symbol}
+          {item.mine ? `@${username}'s` : 'your'} {item.trade.side} of <span className="num">{fmtShares(item.trade.shares)}</span> {item.trade.symbol}{' '}<WatchlistStar symbol={item.trade.symbol} />
         </span>
         <span className="shrink-0 text-ink-400">· {clock(item.createdAt)}</span>
       </span>

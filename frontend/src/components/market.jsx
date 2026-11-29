@@ -8,6 +8,7 @@ import { headlines } from '../lib/fun.js'
 import { useStore } from '../lib/store.jsx'
 import { Sparkline, withNow } from './charts.jsx'
 import { Card, Change, MemeAvatar, MemeIcon, SectionTitle, Skeleton } from './ui.jsx'
+import { WatchlistStar } from './WatchlistStar.jsx'
 
 // ---------- #7 Ticker tape ----------
 export function TickerTape({ stocks }) {
@@ -27,30 +28,36 @@ export function TickerTape({ stocks }) {
 
   return (
     <div className="group relative overflow-hidden border-b border-ink-800 bg-ink-900/60">
-      <div className="flex w-max animate-tape group-hover:[animation-play-state:paused]" style={{ animationDuration: `${seconds}s` }}>
+      <div className="flex w-max animate-tape group-hover:[animation-play-state:paused] group-focus-within:[animation-play-state:paused]" style={{ animationDuration: `${seconds}s` }}>
         {items.map((item, i) =>
           item.type === 'news' ? (
-            <a
-              key={`${item.n.id}-${i}`}
-              href={item.n.symbol ? href.stock(item.n.symbol) : undefined}
-              className="flex items-center gap-2 px-5 py-2.5 text-sm whitespace-nowrap hover:bg-ink-800/60"
-            >
-              <span className="inline-flex items-center gap-1 rounded bg-meme-violet px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-ink-950">
-                <IconNews size={11} /> NEWS
-              </span>
-              <span className="meme-text font-medium">{item.n.text}</span>
-            </a>
+            <div key={`${item.n.id}-${i}`} className="flex items-center px-5 hover:bg-ink-800/60">
+              {item.n.symbol && <WatchlistStar symbol={item.n.symbol} className="mr-2" tabIndex={i >= sequence.length ? -1 : undefined} />}
+              <a
+                href={item.n.symbol ? href.stock(item.n.symbol) : undefined}
+                tabIndex={i >= sequence.length ? -1 : undefined}
+                className="flex items-center gap-2 py-2.5 text-sm whitespace-nowrap"
+              >
+                <span className="inline-flex items-center gap-1 rounded bg-meme-violet px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-ink-950">
+                  <IconNews size={11} /> NEWS
+                </span>
+                <span className="meme-text font-medium">{item.n.text}</span>
+              </a>
+            </div>
           ) : (
-            <a
-              key={`${item.s.symbol}-${i}`}
-              href={href.stock(item.s.symbol)}
-              className="flex items-center gap-2 px-5 py-2.5 text-sm whitespace-nowrap hover:bg-ink-800/60"
-            >
-              <MemeIcon symbol={item.s.symbol} size={15} className="text-ink-300" />
-              <span className="font-semibold">{item.s.symbol}</span>
-              <span className="num text-ink-300">{fmtPrice(item.s.price)}</span>
-              <Change pct={item.s.changePercent24h} className="text-xs" />
-            </a>
+            <div key={`${item.s.symbol}-${i}`} className="flex items-center gap-2 px-5 hover:bg-ink-800/60">
+              <WatchlistStar symbol={item.s.symbol} tabIndex={i >= sequence.length ? -1 : undefined} />
+              <a
+                href={href.stock(item.s.symbol)}
+                tabIndex={i >= sequence.length ? -1 : undefined}
+                className="flex items-center gap-2 py-2.5 text-sm whitespace-nowrap"
+              >
+                <MemeIcon symbol={item.s.symbol} size={15} className="text-ink-300" />
+                <span className="font-semibold">{item.s.symbol}</span>
+                <span className="num text-ink-300">{fmtPrice(item.s.price)}</span>
+                <Change pct={item.s.changePercent24h} className="text-xs" />
+              </a>
+            </div>
           ),
         )}
       </div>
@@ -71,9 +78,12 @@ export function StatsStrip({ stocks }) {
     {
       label: 'Biggest mover',
       value: biggest ? (
-        <a href={href.stock(biggest.symbol)} className="flex items-baseline gap-2 hover:underline">
-          {biggest.symbol} <Change pct={biggest.changePercent24h} className="text-sm" />
-        </a>
+        <div className="flex items-center gap-2">
+          <WatchlistStar symbol={biggest.symbol} />
+          <a href={href.stock(biggest.symbol)} className="flex items-baseline gap-2 hover:underline">
+            {biggest.symbol} <Change pct={biggest.changePercent24h} className="text-sm" />
+          </a>
+        </div>
       ) : (
         '—'
       ),
@@ -107,45 +117,48 @@ export function MemeOfTheDay({ stock, points }) {
   if (!stock) return <Skeleton className="h-64 rounded-card" />
   const sinceListing = ((stock.price - stock.startingPrice) / stock.startingPrice) * 100
   return (
-    <a
-      href={href.stock(stock.symbol)}
-      className="group relative block overflow-hidden rounded-card bg-ink-900 ring-1 ring-ink-700 transition hover:ring-ink-600"
-    >
-      <div className="absolute inset-0 grid-bg opacity-60" />
-      <div
-        aria-hidden
-        className="absolute -right-4 top-4 select-none text-[220px] font-semibold leading-none opacity-[0.08] transition group-hover:scale-105 group-hover:opacity-[0.12]"
+    <div className="relative">
+      <WatchlistStar symbol={stock.symbol} className="absolute top-6 right-6 z-10 size-6 sm:top-8 sm:right-8" />
+      <a
+        href={href.stock(stock.symbol)}
+        className="group relative block overflow-hidden rounded-card bg-ink-900 ring-1 ring-ink-700 transition hover:ring-ink-600"
       >
-        Â
-      </div>
-      <div className="relative flex h-full flex-col justify-between gap-8 p-6 sm:p-8">
-        <div className="flex items-start justify-between gap-4">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-signal/15 px-2.5 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-signal ring-1 ring-signal/35">
-            <IconFlame size={13} stroke={2.2} /> Meme of the day
-          </span>
-          <Change pct={stock.changePercent24h} chip />
+        <div className="absolute inset-0 grid-bg opacity-60" />
+        <div
+          aria-hidden
+          className="absolute -right-4 top-4 select-none text-[220px] font-semibold leading-none opacity-[0.08] transition group-hover:scale-105 group-hover:opacity-[0.12]"
+        >
+          Â
         </div>
-        <div className="flex items-end justify-between gap-6">
-          <div className="flex items-center gap-4">
-            <MemeAvatar symbol={stock.symbol} size="xl" />
+        <div className="relative flex h-full flex-col justify-between gap-8 p-6 sm:p-8">
+          <div className="flex items-start justify-between gap-4">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-signal/15 px-2.5 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-signal ring-1 ring-signal/35">
+              <IconFlame size={13} stroke={2.2} /> Meme of the day
+            </span>
+            <span className="mr-8"><Change pct={stock.changePercent24h} chip /></span>
+          </div>
+          <div className="flex items-end justify-between gap-6">
+            <div className="flex items-center gap-4">
+              <MemeAvatar symbol={stock.symbol} size="xl" />
+              <div>
+                <div className="text-sm font-medium text-ink-400">{stock.symbol}</div>
+                <div className="text-2xl font-semibold tracking-tight sm:text-3xl">{stock.name}</div>
+                <p className="mt-1 max-w-sm text-sm text-ink-300">{stock.description}</p>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-end justify-between gap-4">
             <div>
-              <div className="text-sm font-medium text-ink-400">{stock.symbol}</div>
-              <div className="text-2xl font-semibold tracking-tight sm:text-3xl">{stock.name}</div>
-              <p className="mt-1 max-w-sm text-sm text-ink-300">{stock.description}</p>
+              <div className="num text-4xl font-semibold tracking-tight">{fmtPrice(stock.price)}</div>
+              <div className="mt-1 text-xs text-ink-400">
+                <Change pct={sinceListing} className="text-xs" /> since listing
+              </div>
             </div>
+            <Sparkline points={points} className="h-16 w-40 sm:w-56" />
           </div>
         </div>
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <div className="num text-4xl font-semibold tracking-tight">{fmtPrice(stock.price)}</div>
-            <div className="mt-1 text-xs text-ink-400">
-              <Change pct={sinceListing} className="text-xs" /> since listing
-            </div>
-          </div>
-          <Sparkline points={points} className="h-16 w-40 sm:w-56" />
-        </div>
-      </div>
-    </a>
+      </a>
+    </div>
   )
 }
 
@@ -173,22 +186,24 @@ export function FeaturedCarousel({ stocks }) {
       {featured.map((s) => {
         // Every card the same colour; only the meme's picture and the change chip differ.
         return (
-          <a
-            key={s.symbol}
-            href={href.stock(s.symbol)}
-            className="group relative w-56 shrink-0 snap-start overflow-hidden rounded-card bg-ink-900 p-4 ring-1 ring-ink-700 transition hover:-translate-y-0.5 hover:ring-accent/50"
-          >
-            <div className="flex items-center justify-between">
-              <MemeAvatar symbol={s.symbol} size="md" />
-              <Change pct={s.changePercent24h} chip />
-            </div>
-            <div className="mt-4 truncate text-sm font-semibold">{s.name}</div>
-            <div className="text-xs text-ink-400">{s.symbol}</div>
-            <div className="mt-3 flex items-end justify-between">
-              <span className="num text-lg font-semibold">{fmtPrice(s.price)}</span>
-              <Sparkline points={withNow(histories?.[s.symbol], s.price)} className="h-8 w-20" />
-            </div>
-          </a>
+          <div key={s.symbol} className="relative w-56 shrink-0 snap-start transition hover:-translate-y-0.5">
+            <WatchlistStar symbol={s.symbol} className="absolute top-4 right-4 z-10 size-6" />
+            <a
+              href={href.stock(s.symbol)}
+              className="group relative block overflow-hidden rounded-card bg-ink-900 p-4 ring-1 ring-ink-700 transition hover:ring-accent/50"
+            >
+              <div className="flex items-center justify-between">
+                <MemeAvatar symbol={s.symbol} size="md" />
+                <span className="mr-8"><Change pct={s.changePercent24h} chip /></span>
+              </div>
+              <div className="mt-4 truncate text-sm font-semibold">{s.name}</div>
+              <div className="text-xs text-ink-400">{s.symbol}</div>
+              <div className="mt-3 flex items-end justify-between">
+                <span className="num text-lg font-semibold">{fmtPrice(s.price)}</span>
+                <Sparkline points={withNow(histories?.[s.symbol], s.price)} className="h-8 w-20" />
+              </div>
+            </a>
+          </div>
         )
       })}
     </div>
@@ -209,22 +224,24 @@ function MoversColumn({ stocks, icon: Icon, title, subtitle, list, tone, empty }
           : list.length === 0
             ? <p className="meme-text py-6 text-center text-sm italic">{empty}</p>
             : list.map((s, i) => (
-                <a
-                  key={s.symbol}
-                  href={href.stock(s.symbol)}
-                  className="flex items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-ink-800/70"
-                >
-                  <span className="num w-4 text-xs text-ink-400">{i + 1}</span>
-                  <MemeAvatar symbol={s.symbol} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">{s.name}</div>
-                    <div className="text-xs text-ink-400">{s.symbol}</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="num text-sm">{fmtPrice(s.price)}</div>
-                    <Change pct={s.changePercent24h} className="text-xs" />
-                  </div>
-                </a>
+                <div key={s.symbol} className="flex items-center gap-2 rounded-xl px-2 transition hover:bg-ink-800/70">
+                  <WatchlistStar symbol={s.symbol} />
+                  <a
+                    href={href.stock(s.symbol)}
+                    className="flex min-w-0 flex-1 items-center gap-3 py-2"
+                  >
+                    <span className="num w-4 text-xs text-ink-400">{i + 1}</span>
+                    <MemeAvatar symbol={s.symbol} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium">{s.name}</div>
+                      <div className="text-xs text-ink-400">{s.symbol}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="num text-sm">{fmtPrice(s.price)}</div>
+                      <Change pct={s.changePercent24h} className="text-xs" />
+                    </div>
+                  </a>
+                </div>
               ))}
       </div>
     </Card>
@@ -270,19 +287,12 @@ export function useHistories(symbols, range = '24h') {
   return data
 }
 
-function Row({ s, points, starred, onStar, watchlistBusy }) {
+function Row({ s, points }) {
   const flash = useFlash(s.price)
   return (
     <tr className="group border-t border-ink-800 transition hover:bg-ink-800/40">
       <td className="w-10 py-3 pl-4 pr-1 sm:pl-5">
-        <button
-          disabled={watchlistBusy}
-          onClick={() => onStar(s.symbol)}
-          className={`grid cursor-pointer place-items-center transition disabled:cursor-wait ${starred ? 'text-accent' : 'text-ink-600 hover:text-ink-300'}`}
-          aria-label={starred ? `Remove ${s.symbol} from watchlist` : `Add ${s.symbol} to watchlist`}
-        >
-          {starred ? <IconStarFilled size={18} /> : <IconStar size={18} />}
-        </button>
+        <WatchlistStar symbol={s.symbol} />
       </td>
       <td className="w-full max-w-0 py-3 pr-3 sm:w-auto sm:max-w-none">
         <a href={href.stock(s.symbol)} className="flex items-center gap-3">
@@ -330,7 +340,7 @@ export function MarketList({ stocks }) {
   const [tab, setTab] = useState('all')
   const [query, setQuery] = useState('')
   const [shown, setShown] = useState(PAGE_SIZE)
-  const { user, watchlist: hodl, toggleWatchlist: toggleStar, watchlistBusy } = useStore()
+  const { user, watchlist: hodl } = useStore()
 
   let rows = stocks ? [...stocks] : []
   if (tab === 'gainers') rows = rows.sort((a, b) => b.changePercent24h - a.changePercent24h)
@@ -404,7 +414,7 @@ export function MarketList({ stocks }) {
                 </tr>
               ))}
             {rows.map((s) => (
-              <Row key={s.symbol} s={s} points={histories?.[s.symbol]} starred={hodl.has(s.symbol)} onStar={toggleStar} watchlistBusy={watchlistBusy} />
+              <Row key={s.symbol} s={s} points={histories?.[s.symbol]} />
             ))}
             {stocks && rows.length === 0 && (
               <tr className="border-t border-ink-800">

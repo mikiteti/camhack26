@@ -1,3 +1,4 @@
+import { WatchlistStar } from '../components/WatchlistStar.jsx'
 // #4 Portfolio, top to bottom:
 //   1. Your holdings (title, rank, today's card)
 //   2. Liquid aura (spendable balance)
@@ -227,8 +228,8 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
             </span>
             {best && worst && best !== worst && (
               <span>
-                Best <span className="font-medium text-ink-100">{best.symbol}</span> <Change pct={best.pct} className="text-xs" /> · Worst{' '}
-                <span className="font-medium text-ink-100">{worst.symbol}</span> <Change pct={worst.pct} className="text-xs" />
+                Best <span className="font-medium text-ink-100">{best.symbol}</span> <WatchlistStar symbol={best.symbol} /> <Change pct={best.pct} className="text-xs" /> · Worst{' '}
+                <span className="font-medium text-ink-100">{worst.symbol}</span> <WatchlistStar symbol={worst.symbol} /> <Change pct={worst.pct} className="text-xs" />
               </span>
             )}
           </div>
@@ -355,7 +356,7 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
                   <span className="num">{fmtShares(t.shares)}</span>{' '}
                   <a href={href.stock(t.symbol)} className="font-medium hover:underline">
                     {t.symbol}
-                  </a>
+                  </a>{' '}<WatchlistStar symbol={t.symbol} />
                   <span className="text-ink-400">
                     {' '}
                     @ <span className="num">{fmtPrice(t.price_per_share)}</span> · {timeAgo(t.created_at.replace(' ', 'T') + 'Z')}
@@ -394,84 +395,90 @@ function HoldingCard({ h, points, bagholder }) {
   const up = h.profit > 0
   const down = h.profit < 0
   return (
-    <a
-      href={href.stock(h.symbol)}
-      className={`group relative block overflow-hidden rounded-card bg-ink-900 p-4 ring-1 transition hover:-translate-y-0.5 ${
-        up ? 'ring-up/25 hover:ring-up/50' : down ? 'ring-down/25 hover:ring-down/50' : 'ring-ink-700 hover:ring-ink-600'
-      }`}
-    >
-      <div className="relative flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <MemeAvatar symbol={h.symbol} size="md" />
-          <div className="min-w-0">
-            <div className="truncate font-medium group-hover:underline">{h.name}</div>
-            <div className="text-xs text-ink-400">
-              {h.symbol} · <span className="num">{fmtShares(h.shares)}</span> shares
+    <div className="relative transition hover:-translate-y-0.5">
+      <WatchlistStar symbol={h.symbol} className="absolute top-4 right-4 z-10 size-6" />
+      <a
+        href={href.stock(h.symbol)}
+        className={`group relative block h-full overflow-hidden rounded-card bg-ink-900 p-4 ring-1 transition ${
+          up ? 'ring-up/25 hover:ring-up/50' : down ? 'ring-down/25 hover:ring-down/50' : 'ring-ink-700 hover:ring-ink-600'
+        }`}
+      >
+        <div className="relative flex items-start justify-between gap-3 pr-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <MemeAvatar symbol={h.symbol} size="md" />
+            <div className="min-w-0">
+              <div className="truncate font-medium group-hover:underline">{h.name}</div>
+              <div className="text-xs text-ink-400">
+                {h.symbol} · <span className="num">{fmtShares(h.shares)}</span> shares
+              </div>
             </div>
           </div>
+          {h.day != null && <Change pct={h.day} chip />}
         </div>
-        {h.day != null && <Change pct={h.day} chip />}
-      </div>
-      {bagholder && (
-        <span className="relative mt-2 inline-block">
-          <MemeTag size="xs" icon={IconShoppingBag} title="Your worst holding">
-            Bagholder of the Month
-          </MemeTag>
-        </span>
-      )}
+        {bagholder && (
+          <span className="relative mt-2 inline-block">
+            <MemeTag size="xs" icon={IconShoppingBag} title="Your worst holding">
+              Bagholder of the Month
+            </MemeTag>
+          </span>
+        )}
 
-      <div className="relative mt-4 flex items-end justify-between gap-3">
-        <div>
-          <div className="num text-2xl font-semibold tracking-tight">{fmtAura(h.value)}</div>
-          <div className={`num mt-0.5 text-sm ${textFor(h.profit)}`}>
-            {fmtSigned(h.profit)} <span className="opacity-80">({fmtPct(h.pct)})</span>
+        <div className="relative mt-4 flex items-end justify-between gap-3">
+          <div>
+            <div className="num text-2xl font-semibold tracking-tight">{fmtAura(h.value)}</div>
+            <div className={`num mt-0.5 text-sm ${textFor(h.profit)}`}>
+              {fmtSigned(h.profit)} <span className="opacity-80">({fmtPct(h.pct)})</span>
+            </div>
           </div>
+          <Sparkline points={withNow(points, h.price)} className="h-10 w-24" />
         </div>
-        <Sparkline points={withNow(points, h.price)} className="h-10 w-24" />
-      </div>
 
-      <div className="relative mt-4 grid grid-cols-3 gap-2 border-t border-ink-800 pt-3 text-xs">
-        <Mini label="Bought at" value={fmtPrice(h.avgCost)} />
-        <Mini label="Price" value={fmtPrice(h.price)} />
-        <Mini label="Share of holdings" value={`${h.weight.toFixed(1)}%`} />
-      </div>
-    </a>
+        <div className="relative mt-4 grid grid-cols-3 gap-2 border-t border-ink-800 pt-3 text-xs">
+          <Mini label="Bought at" value={fmtPrice(h.avgCost)} />
+          <Mini label="Price" value={fmtPrice(h.price)} />
+          <Mini label="Share of holdings" value={`${h.weight.toFixed(1)}%`} />
+        </div>
+      </a>
+    </div>
   )
 }
 
 function ListedCard({ m }) {
   return (
-    <a
-      href={href.stock(m.symbol)}
-      className="group relative block overflow-hidden rounded-card bg-ink-900 p-4 ring-1 ring-ink-700 transition hover:-translate-y-0.5 hover:ring-ink-600"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <MemeAvatar symbol={m.symbol} size="md" />
-          <div className="min-w-0">
-            <div className="truncate font-medium group-hover:underline">{m.name}</div>
-            <div className="text-xs text-ink-400">
-              {m.symbol} · listed {timeAgo(m.listedAt)}
+    <div className="relative transition hover:-translate-y-0.5">
+      <WatchlistStar symbol={m.symbol} className="absolute top-4 right-4 z-10 size-6" />
+      <a
+        href={href.stock(m.symbol)}
+        className="group relative block h-full overflow-hidden rounded-card bg-ink-900 p-4 ring-1 ring-ink-700 transition hover:ring-ink-600"
+      >
+        <div className="flex items-start justify-between gap-3 pr-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <MemeAvatar symbol={m.symbol} size="md" />
+            <div className="min-w-0">
+              <div className="truncate font-medium group-hover:underline">{m.name}</div>
+              <div className="text-xs text-ink-400">
+                {m.symbol} · listed {timeAgo(m.listedAt)}
+              </div>
             </div>
           </div>
+          {m.removed ? (
+            <MemeTag size="xs" title="Taken down after reports">
+              Removed
+            </MemeTag>
+          ) : (
+            <Change pct={m.changeSinceListing} chip />
+          )}
         </div>
-        {m.removed ? (
-          <MemeTag size="xs" title="Taken down after reports">
-            Removed
-          </MemeTag>
-        ) : (
-          <Change pct={m.changeSinceListing} chip />
-        )}
-      </div>
-      <div className="mt-4 grid grid-cols-3 gap-2 border-t border-ink-800 pt-3 text-xs">
-        <Mini label="Listed at" value={fmtPrice(m.listingPrice)} />
-        <Mini label="Price" value={fmtPrice(m.price)} />
-        <Mini label="Market cap" value={fmtCompact(m.marketCap)} />
-      </div>
-      <div className="mt-2 text-xs text-ink-400">
-        <IconUsers size={12} className="inline -mt-0.5" /> {m.holders} {m.holders === 1 ? 'holder' : 'holders'}
-      </div>
-    </a>
+        <div className="mt-4 grid grid-cols-3 gap-2 border-t border-ink-800 pt-3 text-xs">
+          <Mini label="Listed at" value={fmtPrice(m.listingPrice)} />
+          <Mini label="Price" value={fmtPrice(m.price)} />
+          <Mini label="Market cap" value={fmtCompact(m.marketCap)} />
+        </div>
+        <div className="mt-2 text-xs text-ink-400">
+          <IconUsers size={12} className="inline -mt-0.5" /> {m.holders} {m.holders === 1 ? 'holder' : 'holders'}
+        </div>
+      </a>
+    </div>
   )
 }
 

@@ -1,5 +1,5 @@
 // Stock detail: #1 price header + hero line chart, #2 trade ticket, your position.
-import { IconArrowLeft, IconGhost, IconLock, IconStar, IconStarFilled, IconTrashX } from '@tabler/icons-react'
+import { IconArrowLeft, IconGhost, IconLock, IconTrashX } from '@tabler/icons-react'
 import { useCallback, useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtPrice, fmtShares, fmtSigned } from '../lib/format.js'
@@ -11,11 +11,11 @@ import { Card, Change, ErrorNote, MemeAvatar, Quip, Skeleton, textFor } from '..
 import { EMPTY, pnlQuip } from '../lib/fun.js'
 import { registerStockIcons } from '../lib/memeArtwork.js'
 import { ReportButton } from '../components/ReportButton.jsx'
+import { WatchlistStar } from '../components/WatchlistStar.jsx'
 
 const REASON_LABELS = { indecent: 'indecent', duplicate: 'a duplicate', mean: 'mean', not_meme: 'not a meme' }
 
 const RANGES = [
-  { id: '1h', label: '1H' },
   { id: '24h', label: '24H' },
   { id: '7d', label: '7D' },
   { id: '30d', label: '30D' },
@@ -23,15 +23,13 @@ const RANGES = [
 ]
 
 export function StockPage({ symbol }) {
-  const { portfolio, user, watchlist, toggleWatchlist, watchlistBusy } = useStore()
+  const { portfolio, user } = useStore()
   const [range, setRange] = useState('24h')
 
   const stockPoll = usePoll(() => api.stock(symbol).then((d) => registerStockIcons([d.stock])[0]), 5000, [symbol])
   const historyPoll = usePoll(() => api.history(symbol, range).then((d) => d.points), 5000, [symbol, range])
 
   const stock = stockPoll.data
-  const watched = watchlist.has(symbol)
-  const watchLabel = watched ? `Remove ${symbol} from watchlist` : `Add ${symbol} to watchlist`
   // Timelapse: replay the whole history, then land on ALL. Any range button stops it.
   const loadAll = useCallback(
     () => api.history(symbol, 'all').then((d) => withNow(d.points, stockPoll.data?.price)),
@@ -99,18 +97,7 @@ export function StockPage({ symbol }) {
                   <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
                     {stock?.name ?? <Skeleton className="h-8 w-56" />}
                   </h1>
-                  {stock && (
-                    <button
-                      type="button"
-                      aria-label={watchLabel}
-                      title={watchLabel}
-                      disabled={watchlistBusy}
-                      onClick={() => toggleWatchlist(symbol)}
-                      className={`grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-ink-800 ring-1 ring-ink-700 transition hover:ring-accent focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-wait ${watched ? 'text-accent' : 'text-ink-400 hover:text-ink-100'}`}
-                    >
-                      {watched ? <IconStarFilled size={20} /> : <IconStar size={20} />}
-                    </button>
-                  )}
+                  {stock && <WatchlistStar symbol={symbol} className="size-8" />}
                 </div>
               </div>
             </div>
@@ -180,7 +167,10 @@ export function StockPage({ symbol }) {
           {stock && (
             <Card className="p-5">
               <div className="flex items-start justify-between gap-3">
-                <h2 className="font-semibold">About {stock.name}</h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="font-semibold">About {stock.name}</h2>
+                  <WatchlistStar symbol={stock.symbol} />
+                </div>
                 <ReportButton stock={stock} onDelisted={onTraded} />
               </div>
               {stock.description && <p className="mt-2 text-ink-300">{stock.description}</p>}

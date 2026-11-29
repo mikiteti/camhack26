@@ -1,3 +1,4 @@
+import { WatchlistStar } from './WatchlistStar.jsx'
 // How diversified your holdings are, as one horizontal line.
 // Colours: a validated categorical palette (dataviz skill, dark steps, checked against the card
 // surface #102227: CVD ΔE ≥ 8.4, normal-vision ΔE ≥ 19.3, contrast ≥ 3:1). The 7 biggest holdings
@@ -82,22 +83,24 @@ export function DiversityLine({ holdings }) {
       {/* legend: every segment with its share (identity never by colour alone) */}
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs" onMouseLeave={() => setActive(null)}>
         {segs.map((s) => (
-          <button
-            key={s.key}
-            type="button"
-            onMouseEnter={() => setActive(s.key)}
-            onFocus={() => setActive(s.key)}
-            onClick={() => s.symbol && (window.location.hash = href.stock(s.symbol))}
-            className={`inline-flex cursor-pointer items-center gap-1.5 transition-opacity ${active && active !== s.key ? 'opacity-40' : ''}`}
-          >
-            <span className="size-2.5 rounded-sm" style={{ background: s.colour }} aria-hidden />
-            <span className="font-medium text-ink-100">{s.label}</span>
-            <span className="num text-ink-400">{(s.pct * 100).toFixed(1)}%</span>
-          </button>
+          <span key={s.key} className="inline-flex items-center gap-1.5">
+            {s.symbol && <WatchlistStar symbol={s.symbol} />}
+            <button
+              type="button"
+              onMouseEnter={() => setActive(s.key)}
+              onFocus={() => setActive(s.key)}
+              onClick={() => s.symbol && (window.location.hash = href.stock(s.symbol))}
+              className={`inline-flex cursor-pointer items-center gap-1.5 transition-opacity ${active && active !== s.key ? 'opacity-40' : ''}`}
+            >
+              <span className="size-2.5 rounded-sm" style={{ background: s.colour }} aria-hidden />
+              <span className="font-medium text-ink-100">{s.label}</span>
+              <span className="num text-ink-400">{(s.pct * 100).toFixed(1)}%</span>
+            </button>
+          </span>
         ))}
         {focus && (
           <span className="num ml-auto text-ink-300">
-            {focus.label}: {fmtAura(focus.value)}
+            {focus.label}{focus.symbol && <WatchlistStar symbol={focus.symbol} className="mx-1" />}: {fmtAura(focus.value)}
           </span>
         )}
       </div>
