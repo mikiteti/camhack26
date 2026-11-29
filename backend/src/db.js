@@ -134,6 +134,53 @@ CREATE TABLE IF NOT EXISTS delistings (
   aura_refunded REAL    NOT NULL,
   created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS short_reserve (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  aura REAL NOT NULL CHECK (aura >= 0)
+);
+CREATE TABLE IF NOT EXISTS short_market_risk (
+  stock_id INTEGER PRIMARY KEY REFERENCES stocks(id) ON DELETE CASCADE,
+  gap_budget REAL NOT NULL CHECK (gap_budget >= 0)
+);
+CREATE TABLE IF NOT EXISTS short_positions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  stock_id INTEGER NOT NULL REFERENCES stocks(id),
+  shares REAL NOT NULL CHECK (shares >= 0),
+  entry_price REAL NOT NULL CHECK (entry_price > 0),
+  collateral REAL NOT NULL CHECK (collateral >= 0),
+  escrow REAL NOT NULL CHECK (escrow >= 0),
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED', 'LIQUIDATED', 'EXPIRED')),
+  revision INTEGER NOT NULL DEFAULT 0,
+  opened_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  closed_at INTEGER,
+  reason TEXT,
+  warned_at INTEGER,
+  warning_read INTEGER NOT NULL DEFAULT 0,
+  CHECK (expires_at > opened_at),
+  CHECK ((status = 'OPEN' AND shares > 0 AND collateral > 0 AND escrow > 0 AND closed_at IS NULL)
+    OR (status != 'OPEN' AND shares = 0 AND collateral = 0 AND escrow = 0 AND closed_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS short_stock ON short_positions(stock_id, id) WHERE status = 'OPEN';
+CREATE INDEX IF NOT EXISTS short_due ON short_positions(expires_at, id) WHERE status = 'OPEN';
+CREATE INDEX IF NOT EXISTS short_user ON short_positions(user_id, id);
+CREATE TABLE IF NOT EXISTS short_trades (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  position_id INTEGER NOT NULL REFERENCES short_positions(id),
+  kind TEXT NOT NULL CHECK (kind IN ('OPEN', 'CLOSE', 'LIQUIDATED', 'EXPIRED', 'DELISTED')),
+  shares REAL NOT NULL CHECK (shares > 0),
+  price_per_share REAL NOT NULL,
+  price_after REAL NOT NULL,
+  fee REAL NOT NULL,
+  aura_delta REAL NOT NULL,
+  pnl REAL NOT NULL,
+  reserve_loss REAL NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS short_trades_position ON short_trades(position_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS short_trade_entry ON short_trades(position_id) WHERE kind = 'OPEN';
 `;
 
 export function openDb(dbPath = config.dbPath) {
@@ -141,6 +188,7 @@ export function openDb(dbPath = config.dbPath) {
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA);
+  db.prepare('INSERT OR IGNORE INTO short_reserve (id, aura) VALUES (1, ?)').run(config.shortInitialReserve);
   migrate(db);
   return db;
 }

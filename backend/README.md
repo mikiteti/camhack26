@@ -80,6 +80,29 @@ The bots don't use the site: trades are written straight to the database, arrivi
 
 Every bot trade goes through the same code as a player's trade (`src/trade.js`) in its own short transaction, re-reading the pool and the bot's balance first, so it's safe to run while the server is live and players are trading. Bot trades are real trades with real timestamps, so they show up in charts, news, the leaderboard (with `?bots=1`) and `npm run simulate -- --verify` stays clean. If bots skip trades (say, a broke bot), the rate quietly nudges itself back to the target.
 
+## Short selling
+
+| Short-selling setting | Default | Purpose |
+|---|---:|---|
+| `SHORT_MAX_DURATION_HOURS` | 48 | Maximum time from each lot's opening, configurable up to 48 hours |
+| `SHORT_COLLATERAL_RATIO` | 1.0 | Full entry notional, fixed at 1 |
+| `SHORT_LIQUIDATION_LOSS_RATIO` | 0.8 | Fraction of collateral lost at the estimated executable buyback that triggers liquidation |
+| `SHORT_BORROWING_FEE` | 0 | Recurring fee, fixed at 0 |
+| `SHORT_EXPIRY_CHECK_INTERVAL_SECONDS` | 60 | Worker interval, configurable from 1 to 60 seconds |
+| `SHORT_PRICE_IMPACT_ENABLED` | true | The AMM executes every short order, fixed at true |
+| `SHORT_INITIAL_RESERVE` | 1,000,000 | One-time insurance allocation in aura, persisted when the reserve is created |
+| `SHORT_MAX_POSITION_AURA` | 25,000 | Collateral ceiling per lot |
+| `SHORT_MAX_USER_AURA` | 100,000 | Open collateral ceiling across one account |
+| `SHORT_MAX_MEME_AURA` | 250,000 | Open collateral ceiling across one meme |
+| `SHORT_MAX_MEME_SHARE` | 0.15 | Aggregate short interest allowed when opening, relative to the current share reserve |
+| `SHORT_MAX_MEME_POSITIONS` | 100 | Maximum concurrent lots per meme and bound on each cascade |
+
+The backend automatically creates `short_positions`, `short_trades`, `short_reserve` and `short_market_risk` in the existing SQLite database at startup. Keep the same persistent volume and run `docker compose up --build -d` to deploy the backend and frontend. If the live bots are enabled, rebuild them in the same deploy with `docker compose --profile bots up --build -d` so every trade writer runs the settlement checks. The backend checks overdue and retired lots at startup and on each tick, and the portfolio flags positions in their final hour. Report-driven delisting settles shorts by expiry time and ID before the existing long-holder refunds. Catalogue retirements close shorts on startup and still let existing shareholders sell.
+
+The constant-product pool supplies the opening proceeds and receives the buyback cost. Opening proceeds form the restricted escrow portion of the reserve, and the existing transaction fee stays in the pool on each leg. Settlement combines the proceeds with the trader's collateral, pays the buyback, and returns the remainder to the trader. The separate insurance balance earmarks the maximum gain for each outstanding lot and a conservative allowance for losses beyond collateral across all markets. Orders that would exceed those commitments are rolled back. After the one-time insurance allocation, each market operation conserves aura across user balances, pools, escrow, collateral and insurance. Changing the initial allocation environment variable on an existing database leaves the persisted balance as recorded.
+
+`npm run simulate -- --verify` includes short executions in the pool audit. An explicit simulation `--reset` clears short history and resets the insurance balance along with the rest of the market.
+
 ## Tables
 
 | table | what it holds |

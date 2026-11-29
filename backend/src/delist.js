@@ -20,6 +20,7 @@
 import { config } from './config.js';
 import { round } from './amm.js';
 import { retiredPlaceholders, retiredSymbols } from './retiredStocks.js';
+import { maintainShortsForStock } from './shorts.js';
 
 export const REPORT_REASONS = {
   indecent: 'Indecent',
@@ -57,8 +58,10 @@ export function reportStatus(db, stock) {
 
 // Removes the stock and refunds every holder. Call inside a transaction.
 export function delistStock(db, stock, { reason, reports, needed }) {
-  const A = stock.aura_reserve;
-  const S = stock.share_reserve;
+  maintainShortsForStock(db, stock.id, Date.now(), { delisting: true });
+  const pool = db.prepare('SELECT aura_reserve, share_reserve FROM stocks WHERE id = ?').get(stock.id);
+  const A = pool.aura_reserve;
+  const S = pool.share_reserve;
   const holders = db.prepare('SELECT user_id, shares FROM holdings WHERE stock_id = ? AND shares > 0').all(stock.id);
   const H = holders.reduce((sum, h) => sum + h.shares, 0);
   const perShare = A / (S + H);

@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { requireAuth } from '../auth.js';
-import { liquidationValue, round, spotPrice } from '../amm.js';
+import { AmmError, liquidationValue, round, spotPrice } from '../amm.js';
+import { closeShort, shortPositionsOf, shortValueOf } from '../shorts.js';
+import { parseShares } from './stocks.js';
 import { config } from '../config.js';
 import { cachedLeaderboard, SORTS } from '../leaderboard.js';
 import { netWorthHistory, RANGES } from '../networth.js';
@@ -9,7 +11,21 @@ export function portfolioRoutes(db) {
   const r = Router();
 
   // The logged-in user's aura, holdings and total value.
-  r.get('/portfolio', requireAuth, (req, res) => res.json(portfolioOf(db, req.user.id)));
+  r.get('/portfolio', requireAuth, (req, res) => res.json(portfolioOf(db, req.user.id, true)));
+
+  r.post('/shorts/:id/close', requireAuth, (req, res) => {
+    const id = Number(req.params.id);
+    const revision = req.body?.revision;
+    if (!Number.isSafeInteger(id) || !Number.isSafeInteger(revision) || revision < 0) throw new AmmError('Invalid position or revision.');
+    res.json(closeShort(db, id, req.user.id, parseShares(req.body?.shares), revision));
+  });
+
+  r.post('/shorts/:id/read-expiry', requireAuth, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id)) throw new AmmError('Invalid position.');
+    db.prepare('UPDATE short_positions SET warning_read = 1 WHERE id = ? AND user_id = ? AND warned_at IS NOT NULL').run(id, req.user.id);
+    res.json({ ok: true });
+  });
 
   // The logged-in user's recent trades. ?limit=50
   r.get('/trades', requireAuth, (req, res) => {
@@ -84,7 +100,9 @@ export function portfolioRoutes(db) {
   });
 
   const historyCache = new Map(); // `${userId}:${range}` -> { lastTrade, at, points }
-  const lastTradeOf = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM trades WHERE user_id = ?');
+  const lastTradeOf = db.prepare(`SELECT
+    (SELECT COALESCE(MAX(id), 0) FROM trades WHERE user_id = ?) || ':' ||
+    (SELECT COALESCE(MAX(t.id), 0) FROM short_positions p JOIN short_trades t ON t.position_id = p.id WHERE p.user_id = ?) AS id`);
   // Net worth over time, for charts. ?range=1h|24h|7d|30d|all (default 24h)
   r.get('/users/:username/networth', (req, res) => {
     const u = findUser.get(String(req.params.username));
@@ -93,7 +111,7 @@ export function portfolioRoutes(db) {
     if (!(range in RANGES)) return res.status(400).json({ error: `range must be one of ${Object.keys(RANGES).join(', ')}` });
     // Shared for 5 s per user and range, or until that user trades, so many viewers cost one replay.
     const cacheKey = `${u.id}:${range}`;
-    const lastTrade = lastTradeOf.get(u.id).id;
+    const lastTrade = lastTradeOf.get(u.id, u.id).id;
     let hit = historyCache.get(cacheKey);
     if (!hit || hit.lastTrade !== lastTrade || Date.now() - hit.at > 5000) {
       if (historyCache.size > 5000) historyCache.clear();
@@ -107,7 +125,7 @@ export function portfolioRoutes(db) {
 }
 
 // A user's aura, holdings and total value. Net worth counts holdings at what they'd actually sell for.
-export function portfolioOf(db, userId) {
+export function portfolioOf(db, userId, includeShorts = false) {
   const { aura, starting_aura } = db.prepare(`SELECT aura, COALESCE(starting_aura, ${config.startingAura}) AS starting_aura FROM users WHERE id = ?`).get(userId);
   const rows = db
     .prepare(`
@@ -135,12 +153,16 @@ export function portfolioOf(db, userId) {
     };
   });
   const holdingsValue = holdings.reduce((sum, h) => sum + h.sellValue, 0);
+  const shorts = includeShorts ? shortPositionsOf(db, userId) : null;
+  const shortValue = shorts ? shorts.reduce((sum, p) => sum + p.equity, 0) : shortValueOf(db, userId);
   return {
     aura: round(aura, 2),
     startingAura: starting_aura,
     holdingsValue: round(holdingsValue, 2),
-    netWorth: round(aura + holdingsValue, 2),
+    shortValue: round(shortValue, 2),
+    netWorth: round(aura + holdingsValue + shortValue, 2),
     holdings,
+    ...(includeShorts ? { shorts } : {}),
   };
 }
 

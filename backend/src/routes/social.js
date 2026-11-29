@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../auth.js';
 import { round } from '../amm.js';
 import { config } from '../config.js';
+import { shortValueOf } from '../shorts.js';
 
 // Friends, reactions to friends' trades, and short messages. All endpoints need a login.
 //
@@ -389,7 +390,7 @@ export function socialRoutes(db) {
     const board = ids
       .map((id) => statsFor.get(id))
       .map((u) => {
-        const netWorth = u.aura + u.holdings_value;
+        const netWorth = u.aura + u.holdings_value + shortValueOf(db, u.id);
         return {
           id: u.id,
           username: u.username,

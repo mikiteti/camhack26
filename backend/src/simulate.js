@@ -19,6 +19,7 @@ import { openDb, transaction } from './db.js';
 import { seed, SEED_STOCKS } from './seed.js';
 import { quoteBuy, quoteSell } from './amm.js';
 import { advanceMarket } from './advance.js';
+import { shortValueOf } from './shorts.js';
 
 export const DEFAULTS = {
   bots: 2000, // simulated traders
@@ -140,6 +141,7 @@ function makeUsername(r) {
 // ---------------------------------------------------------------- main
 
 export function simulate(db, options = {}) {
+  if (db.prepare('SELECT 1 FROM short_positions LIMIT 1').get()) throw new Error('This market has short history. Use a fresh database or --reset.');
   const opts = { ...DEFAULTS, ...options };
   const r = rng(opts.seed);
   const fee = config.tradeFee;
@@ -486,6 +488,9 @@ export function simulate(db, options = {}) {
 // starting aura back, and any removed catalogue meme is listed again.
 export function resetMarket(db) {
   db.exec(`
+    DELETE FROM short_trades;
+    DELETE FROM short_positions;
+    DELETE FROM short_market_risk;
     DELETE FROM reactions;
     DELETE FROM trades;
     DELETE FROM holdings;
@@ -495,6 +500,7 @@ export function resetMarket(db) {
     DELETE FROM delistings;
     DELETE FROM stocks WHERE creator_id IS NOT NULL;
     UPDATE stocks SET status = 'active', delisted_at = NULL;`);
+  db.prepare('UPDATE short_reserve SET aura = ? WHERE id = 1').run(config.shortInitialReserve);
   db.prepare('UPDATE users SET aura = ?, starting_aura = ?').run(config.startingAura, config.startingAura);
 }
 
@@ -524,6 +530,12 @@ export function verifyMarket(db) {
   }
   for (const key of held.keys()) problems.push(`holding ${key} has no trades`);
 
+  const shortFlows = new Map(db.prepare(`
+    SELECT p.stock_id,
+      SUM(CASE WHEN t.kind = 'OPEN' THEN -t.price_per_share * t.shares + t.fee ELSE t.price_per_share * t.shares + t.fee END) AS aura,
+      SUM(CASE WHEN t.kind = 'OPEN' THEN -t.shares ELSE t.shares END) AS shares
+    FROM short_trades t JOIN short_positions p ON p.id = t.position_id GROUP BY p.stock_id`)
+    .all().map((s) => [s.stock_id, s]));
   for (const s of db.prepare(`
       SELECT s.id, s.symbol, s.starting_price, s.aura_reserve, s.share_reserve,
         COALESCE(SUM(CASE WHEN t.side = 'buy' THEN t.aura_amount ELSE -t.aura_amount END), 0) AS auraIn,
@@ -531,11 +543,12 @@ export function verifyMarket(db) {
         (SELECT price_after FROM trades WHERE stock_id = s.id ORDER BY id DESC LIMIT 1) AS lastTradePrice,
         (SELECT price FROM price_history WHERE stock_id = s.id ORDER BY recorded_at DESC, id DESC LIMIT 1) AS lastHistoryPrice
       FROM stocks s LEFT JOIN trades t ON t.stock_id = s.id GROUP BY s.id`).all()) {
-    const listedShares = s.share_reserve + s.sharesOut;
-    const listedAura = s.aura_reserve - s.auraIn;
+    const flow = shortFlows.get(s.id);
+    const listedShares = s.share_reserve + s.sharesOut + (flow?.shares ?? 0);
+    const listedAura = s.aura_reserve - s.auraIn - (flow?.aura ?? 0);
     if (!close(listedAura, s.starting_price * listedShares)) problems.push(`${s.symbol}: pool aura does not match listing + trades`);
     const spot = s.aura_reserve / s.share_reserve;
-    if (s.lastTradePrice != null && !close(s.lastTradePrice, spot)) problems.push(`${s.symbol}: last trade price != pool price`);
+    if (!flow && s.lastTradePrice != null && !close(s.lastTradePrice, spot)) problems.push(`${s.symbol}: last trade price != pool price`);
     if (s.lastHistoryPrice != null && !close(s.lastHistoryPrice, spot)) problems.push(`${s.symbol}: last history price != pool price`);
   }
   return problems;
@@ -544,10 +557,10 @@ export function verifyMarket(db) {
 // Real players' net worth at spot prices, for the --advance report.
 function netWorths(db) {
   const rows = db.prepare(`
-    SELECT u.username, u.aura + COALESCE(SUM(h.shares * s.aura_reserve / s.share_reserve), 0) AS w
+    SELECT u.id, u.username, u.aura + COALESCE(SUM(h.shares * s.aura_reserve / s.share_reserve), 0) AS w
     FROM users u LEFT JOIN holdings h ON h.user_id = u.id LEFT JOIN stocks s ON s.id = h.stock_id
     WHERE u.is_bot = 0 GROUP BY u.id ORDER BY u.username`).all();
-  return new Map(rows.map((r) => [r.username, r.w]));
+  return new Map(rows.map((r) => [r.username, r.w + shortValueOf(db, r.id)]));
 }
 
 // ---------------------------------------------------------------- command line

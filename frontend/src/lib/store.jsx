@@ -127,7 +127,7 @@ export function StoreProvider({ children }) {
   // Set the aura balance directly (e.g. after the daily reward pays out).
   const setAura = useCallback((aura) => {
     setUser((u) => (u ? { ...u, aura } : u))
-    setPortfolio((p) => (p ? { ...p, aura, netWorth: aura + p.holdingsValue } : p))
+    setPortfolio((p) => (p ? { ...p, aura, netWorth: aura + p.holdingsValue + (p.shortValue ?? 0) } : p))
   }, [])
 
   // Stable identities, so components that depend on them don't re-run effects on every poll.

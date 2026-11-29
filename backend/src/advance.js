@@ -13,6 +13,7 @@
 import { config } from './config.js';
 import { SEED_STOCKS } from './seed.js';
 import { quoteBuy, quoteSell } from './amm.js';
+import { liquidateShorts, maintainShortsForStock, moveMarket } from './shorts.js';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
@@ -82,8 +83,10 @@ export function shiftTime(db, days) {
     .all()
     .map((t) => t.name);
   for (const table of tables) {
-    for (const { name } of db.prepare(`PRAGMA table_info("${table}")`).all()) {
-      if (name.endsWith('_at')) {
+    for (const { name, type } of db.prepare(`PRAGMA table_info("${table}")`).all()) {
+      if (name.endsWith('_at') && type === 'INTEGER') {
+        db.prepare(`UPDATE "${table}" SET "${name}" = "${name}" - ?`).run(Math.round(days * DAY));
+      } else if (name.endsWith('_at')) {
         // keep milliseconds where the column has them (price_history.recorded_at)
         const fmt = name === 'recorded_at' ? '%Y-%m-%d %H:%M:%f' : '%Y-%m-%d %H:%M:%S';
         db.exec(`UPDATE "${table}" SET "${name}" = strftime('${fmt}', "${name}", '-${days} days') WHERE "${name}" IS NOT NULL`);
@@ -120,7 +123,8 @@ export function advanceMarket(db, options = {}) {
 
   const end = opts.endTime ?? Date.now() - 1000;
   const lastAt = db.prepare('SELECT MAX(created_at) AS t FROM trades').get().t;
-  const start = Math.max(end - opts.days * DAY, lastAt ? parseSql(lastAt) + 1000 : 0);
+  const lastShortAt = db.prepare('SELECT MAX(created_at) AS t FROM short_trades').get().t;
+  const start = Math.max(end - opts.days * DAY, lastAt ? parseSql(lastAt) + 1000 : 0, (lastShortAt ?? -1) + 1);
   const stepMs = opts.stepMinutes * 60_000;
   const steps = Math.max(1, Math.round((end - start) / stepMs));
   const dtDays = stepMs / DAY;
@@ -196,12 +200,23 @@ export function advanceMarket(db, options = {}) {
     INSERT INTO trades (user_id, stock_id, side, shares, aura_amount, price_per_share, price_after, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
   const insertPrice = db.prepare('INSERT INTO price_history (stock_id, price, recorded_at) VALUES (?, ?, ?)');
+  const shortMarkets = new Set(db.prepare("SELECT DISTINCT stock_id FROM short_positions WHERE status = 'OPEN'").all().map((p) => p.stock_id));
+  const shortPool = db.prepare('SELECT aura_reserve, share_reserve FROM stocks WHERE id = ?');
+  const syncShortPool = (st) => {
+    const pool = shortPool.get(st.id);
+    st.a = pool.aura_reserve;
+    st.s = pool.share_reserve;
+  };
   let tradeCount = 0;
   const record = (b, st, q, t) => {
     st.a = q.newAuraReserve;
     st.s = q.newShareReserve;
     insertTrade.run(b.id, st.id, q.side, q.shares, q.aura, q.pricePerShare, q.priceAfter, sqlTime(t));
-    insertPrice.run(st.id, q.priceAfter, sqlTimeMs(t));
+    if (shortMarkets.has(st.id)) {
+      moveMarket(db, st.id, q, t);
+      liquidateShorts(db, st.id, t);
+      syncShortPool(st);
+    } else insertPrice.run(st.id, q.priceAfter, sqlTimeMs(t));
     tradeCount++;
   };
 
@@ -297,6 +312,10 @@ export function advanceMarket(db, options = {}) {
       let i = 0;
       while (i < stocks.length - 1 && roll >= weights[i]) roll -= weights[i++];
       const st = stocks[i];
+      if (shortMarkets.has(st.id)) {
+        maintainShortsForStock(db, st.id, tt);
+        syncShortPool(st);
+      }
       const price = st.a / st.s;
       const gap = Math.log(targets[i] / price);
       const k = st.a * st.s;
@@ -331,7 +350,12 @@ export function advanceMarket(db, options = {}) {
 
   // ---- save the end state
   const updateStock = db.prepare('UPDATE stocks SET aura_reserve = ?, share_reserve = ? WHERE id = ?');
-  for (const st of stocks) updateStock.run(st.a, st.s, st.id);
+  for (const st of stocks) {
+    if (shortMarkets.has(st.id)) {
+      maintainShortsForStock(db, st.id, end);
+      syncShortPool(st);
+    } else updateStock.run(st.a, st.s, st.id);
+  }
   const updateBot = db.prepare('UPDATE users SET aura = ? WHERE id = ?');
   const upsertHolding = db.prepare(`
     INSERT INTO holdings (user_id, stock_id, shares, cost_basis, entry_basis, updated_at) VALUES (?, ?, ?, ?, ?, ?)

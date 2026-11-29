@@ -1,10 +1,24 @@
 # Production-style stack: docker compose up --build -d
 #   Site + API:  http://localhost:8080   (nginx serves the app and proxies /api)
-#   API only:    http://localhost:3000/api
+x-short-settings: &short-settings
+  SHORT_MAX_DURATION_HOURS: ${SHORT_MAX_DURATION_HOURS:-48}
+  SHORT_COLLATERAL_RATIO: ${SHORT_COLLATERAL_RATIO:-1.0}
+  SHORT_LIQUIDATION_LOSS_RATIO: ${SHORT_LIQUIDATION_LOSS_RATIO:-0.8}
+  SHORT_BORROWING_FEE: ${SHORT_BORROWING_FEE:-0}
+  SHORT_EXPIRY_CHECK_INTERVAL_SECONDS: ${SHORT_EXPIRY_CHECK_INTERVAL_SECONDS:-60}
+  SHORT_PRICE_IMPACT_ENABLED: ${SHORT_PRICE_IMPACT_ENABLED:-true}
+  SHORT_INITIAL_RESERVE: ${SHORT_INITIAL_RESERVE:-1000000}
+  SHORT_MAX_POSITION_AURA: ${SHORT_MAX_POSITION_AURA:-25000}
+  SHORT_MAX_USER_AURA: ${SHORT_MAX_USER_AURA:-100000}
+  SHORT_MAX_MEME_AURA: ${SHORT_MAX_MEME_AURA:-250000}
+  SHORT_MAX_MEME_SHARE: ${SHORT_MAX_MEME_SHARE:-0.15}
+  SHORT_MAX_MEME_POSITIONS: ${SHORT_MAX_MEME_POSITIONS:-100}
+
 services:
   backend:
     build: ./backend
     environment:
+      <<: *short-settings
       # Only needed if a frontend on another origin calls the API directly;
       # the bundled frontend goes through nginx on the same origin.
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
@@ -12,6 +26,7 @@ services:
       # Content check for player listings. Put OPENAI_API_KEY=sk-... in a .env file next to this one
       # (git ignores it). Without a key, listing new memes is switched off.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+
     volumes:
       - exchange-data:/app/data
     restart: unless-stopped
@@ -24,6 +39,7 @@ services:
     command: ["node", "--disable-warning=ExperimentalWarning", "src/livebots.js"]
     profiles: ["bots"]
     environment:
+      <<: *short-settings
       BOT_TPS: ${BOT_TPS:-0.2}
       # true = same rate all day instead of busier evenings and quieter nights
       BOT_FLAT: ${BOT_FLAT:-false}

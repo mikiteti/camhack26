@@ -179,6 +179,7 @@ export function StockPage({ symbol }) {
               <dl className="mt-5 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
                 <Stat label="Market cap" value={fmtAura(stock.marketCap)} />
                 <Stat label="Listing price" value={fmtPrice(stock.startingPrice)} />
+                <Stat label="Short interest" value={`${fmtShares(stock.shortInterest ?? 0)} shares`} />
                 <Stat label="Aura in pool" value={fmtAura(stock.auraInPool)} />
                 <Stat label="Shares in pool" value={fmtShares(stock.sharesInPool)} />
                 <Stat label="Trade fee" value="0.1%" />

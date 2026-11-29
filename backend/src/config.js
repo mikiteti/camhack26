@@ -1,3 +1,9 @@
+function shortNumber(name, fallback, min, max = Infinity) {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isFinite(value) || value < min || value > max) throw new Error(`Invalid ${name}`);
+  return value;
+}
+
 // Central place for settings. Everything can be overridden with environment variables.
 export const config = {
   port: Number(process.env.PORT) || 3000,
@@ -40,4 +46,21 @@ export const config = {
   delistMinReports: Number(process.env.DELIST_MIN_REPORTS) || 5,
   // Reports needed = max(DELIST_MIN_REPORTS, DELIST_REPORT_FACTOR x daily real players / listed memes).
   delistReportFactor: Number(process.env.DELIST_REPORT_FACTOR) || 3,
+
+  shortDurationHours: shortNumber('SHORT_MAX_DURATION_HOURS', 48, 1 / 3600, 48),
+  shortCollateralRatio: shortNumber('SHORT_COLLATERAL_RATIO', 1, 1, 1),
+  shortLossRatio: shortNumber('SHORT_LIQUIDATION_LOSS_RATIO', 0.8, 0.01, 1),
+  shortBorrowingFee: shortNumber('SHORT_BORROWING_FEE', 0, 0, 0),
+  shortExpiryInterval: shortNumber('SHORT_EXPIRY_CHECK_INTERVAL_SECONDS', 60, 1, 60),
+  shortInitialReserve: shortNumber('SHORT_INITIAL_RESERVE', 1_000_000, 0),
+  shortMaxPositionAura: shortNumber('SHORT_MAX_POSITION_AURA', 25_000, 0),
+  shortMaxUserAura: shortNumber('SHORT_MAX_USER_AURA', 100_000, 0),
+  shortMaxMemeAura: shortNumber('SHORT_MAX_MEME_AURA', 250_000, 0),
+  shortMaxMemeShare: shortNumber('SHORT_MAX_MEME_SHARE', 0.15, 0, 0.25),
+  shortMaxMemePositions: Math.floor(shortNumber('SHORT_MAX_MEME_POSITIONS', 100, 1, 500)),
 };
+
+if ((process.env.SHORT_PRICE_IMPACT_ENABLED ?? 'true') !== 'true') {
+  throw new Error('SHORT_PRICE_IMPACT_ENABLED must be true');
+}
+if (!(config.tradeFee >= 0 && config.tradeFee < 1)) throw new Error('TRADE_FEE must be between 0 and 1 (exclusive of 1)');

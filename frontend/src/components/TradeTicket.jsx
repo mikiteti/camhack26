@@ -7,6 +7,7 @@ import { fmtAura, fmtPct, fmtPrice, fmtShares } from "../lib/format.js";
 import { memeLook } from "../lib/memes.js";
 import { useStore } from "../lib/store.jsx";
 import { Confetti } from "./Confetti.jsx";
+import { ShortTicket } from "./Shorts.jsx";
 import { Aura, Button, Card, ErrorNote } from "./ui.jsx";
 
 // Presets are a share of your balance (pump) or of your position's value (dump).
@@ -60,6 +61,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
   const [celebrate, setCelebrate] = useState(null); // { key, text }
 
   const isBuy = side === "buy";
+  const isShort = side === "short";
   // Both sides are in aura: what you pump in, or what you want back from a dump.
   const amount = Number(input);
   const validAmount = Number.isFinite(amount) && amount >= 0.01;
@@ -70,7 +72,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
   // the amount, because the per-trade limit can make several presets land on the same amount.
   const [picked, setPicked] = useState(null);
   const debounced = useDebounced(
-    validAmount ? (!isBuy && exactShares ? `shares:${exactShares}` : `${side}:${amount}`) : null,
+    !isShort && validAmount ? (!isBuy && exactShares ? `shares:${exactShares}` : `${side}:${amount}`) : null,
     250,
   );
 
@@ -146,12 +148,12 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
       {stock.delisted ? (
         <p className="text-sm text-ink-300">This stock has been delisted. You can still sell shares you own.</p>
       ) : (
-        <div className="grid grid-cols-2 rounded-full bg-ink-800 p-1 ring-1 ring-ink-700">
-          {["buy", "sell"].map((s) => (
+        <div className="grid grid-cols-3 rounded-full bg-ink-800 p-1 ring-1 ring-ink-700">
+          {["buy", "sell", "short"].map((s) => (
             <button
               key={s}
               onClick={() => setSide(s)}
-              title={s === "buy" ? "Buy shares" : "Sell shares"}
+              title={s === "buy" ? "Buy shares" : s === "sell" ? "Sell shares" : "Open a short position"}
               className={`cursor-pointer rounded-full py-2 text-sm font-semibold capitalize transition ${
                 side === s
                   ? s === "buy"
@@ -160,12 +162,13 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
                   : "text-ink-400 hover:text-ink-100"
               }`}
             >
-              {s === "buy" ? "Pump" : "Dump"}
+              {s === "buy" ? "Pump" : s === "sell" ? "Dump" : "Short"}
             </button>
           ))}
         </div>
       )}
 
+      {isShort ? <ShortTicket key={stock.symbol} stock={stock} onTraded={onTraded} /> : <>
       {/* amount */}
       <label className="mt-5 block">
         <div className="flex items-baseline justify-between text-xs text-ink-400">
@@ -406,6 +409,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
           <span className="num font-semibold">{fmtAura(celebrate.aura)}</span>
         </div>
       )}
+      </>}
     </Card>
   );
 }

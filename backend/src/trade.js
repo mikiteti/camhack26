@@ -3,6 +3,7 @@
 // Call these inside a transaction, with a stock row read inside that same transaction.
 import { config } from './config.js';
 import { quoteBuy, quoteSell, round, AmmError } from './amm.js';
+import { liquidateShorts, moveMarket } from './shorts.js';
 
 // One trade can move at most a set share of a pool, so nobody can moon a stock in one click.
 export function maxTradeShares(stock) {
@@ -79,15 +80,12 @@ export function sellShares(db, userId, stock, shares, { byAura = false } = {}) {
 
 // Move the pool, log the trade, record the new price.
 function applyTrade(db, userId, stock, q) {
-  db.prepare('UPDATE stocks SET aura_reserve = ?, share_reserve = ? WHERE id = ?').run(
-    q.newAuraReserve,
-    q.newShareReserve,
-    stock.id,
-  );
+  const now = Date.now();
+  moveMarket(db, stock.id, q, now);
   db.prepare(`
     INSERT INTO trades (user_id, stock_id, side, shares, aura_amount, price_per_share, price_after)
     VALUES (?, ?, ?, ?, ?, ?, ?)`).run(userId, stock.id, q.side, q.shares, q.aura, q.pricePerShare, q.priceAfter);
-  db.prepare('INSERT INTO price_history (stock_id, price) VALUES (?, ?)').run(stock.id, q.priceAfter);
+  liquidateShorts(db, stock.id, now);
   const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(userId);
   return { q, aura };
 }

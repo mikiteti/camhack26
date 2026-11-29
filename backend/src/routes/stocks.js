@@ -9,6 +9,7 @@ import { moderate as defaultModerate } from '../moderation.js';
 import { decodeDataUrl, processIcon } from '../images.js';
 import { checkCanList, checkIconUnique, checkUnique, createListing, ListingError, parseListing } from '../listing.js';
 import { fileReport, REPORT_REASONS } from '../delist.js';
+import { maintainShortsForStock, openShort, previewShort } from '../shorts.js';
 
 const DELISTED = 'This meme was removed after reports. Holders were paid out in aura.';
 
@@ -26,7 +27,8 @@ export function stockRoutes(db, { moderate = defaultModerate } = {}) {
   const COLS = `id, symbol, name, description, starting_price, aura_reserve, share_reserve, created_at, status,
     creator_id, creator_locked_until, delisted_at, icon_hash IS NOT NULL AS has_icon,
     (SELECT username FROM users WHERE id = stocks.creator_id) AS creator_name,
-    (SELECT COALESCE(SUM(h.shares), 0) FROM holdings h WHERE h.stock_id = stocks.id) AS held`;
+    (SELECT COALESCE(SUM(h.shares), 0) FROM holdings h WHERE h.stock_id = stocks.id) AS held,
+    (SELECT COALESCE(SUM(p.shares), 0) FROM short_positions p WHERE p.stock_id = stocks.id AND p.status = 'OPEN') AS short_interest`;
   const getStock = db.prepare(`SELECT ${COLS} FROM stocks WHERE symbol = ?`);
   const lastDelisting = db.prepare('SELECT reason, holders, shares, aura_refunded, created_at FROM delistings WHERE stock_id = ? ORDER BY id DESC LIMIT 1');
   const lastPriceADayAgo = db.prepare(`
@@ -236,12 +238,29 @@ export function stockRoutes(db, { moderate = defaultModerate } = {}) {
     res.json({ quote: publicQuote(stock, q) });
   });
 
+  r.get('/:symbol/short/quote', requireAuth, (req, res) => {
+    const stock = findStock(req, res);
+    if (stock) res.json({ quote: previewShort(db, stock, req.user.id, parseShares(req.query.shares)) });
+  });
+
+  r.post('/:symbol/short', requireAuth, (req, res) => {
+    const stock = findStock(req, res);
+    if (!stock) return;
+    const minEntryPrice = req.body?.minEntryPrice;
+    const maxCollateral = req.body?.maxCollateral;
+    if (!Number.isFinite(minEntryPrice) || minEntryPrice <= 0 || !Number.isFinite(maxCollateral) || maxCollateral <= 0) {
+      throw new AmmError('Confirm the entry price and collateral first.');
+    }
+    res.status(201).json(openShort(db, stock.id, req.user.id, parseShares(req.body?.shares), { minEntryPrice, maxCollateral }));
+  });
+
   r.post('/:symbol/buy', requireAuth, (req, res) => {
     const stock = findStock(req, res);
     if (!stock) return;
     if (stock.status === 'delisted') return res.status(410).json({ error: DELISTED });
     if (isRetired(stock.symbol)) return res.status(403).json({ error: 'This listing is closed to new purchases.' });
     const result = transaction(db, () => {
+      maintainShortsForStock(db, stock.id, Date.now());
       const fresh = getStock.get(stock.symbol); // re-read inside the transaction
       if (fresh.status === 'delisted') throw Object.assign(new AmmError(DELISTED), { status: 410 });
       // Buy either a number of shares, or as many shares as an aura amount pays for.
@@ -265,6 +284,7 @@ export function stockRoutes(db, { moderate = defaultModerate } = {}) {
     }
 
     const result = transaction(db, () => {
+      maintainShortsForStock(db, stock.id, Date.now());
       const fresh = getStock.get(stock.symbol);
       // Sell either a number of shares, or as few shares as pay out an aura amount.
       const byAura = req.body?.aura != null;
@@ -294,10 +314,10 @@ function sharesForAuraBack(stock, raw) {
   return Math.max(shares, 0.0001);
 }
 
-function parseShares(raw) {
+export function parseShares(raw) {
   const n = Number(raw);
   if (!Number.isFinite(n) || n <= 0) throw new AmmError('shares must be a positive number');
-  if (Math.round(n * 10000) !== n * 10000) throw new AmmError('shares can have at most 4 decimal places');
+  if (round(n) !== n || !Number.isSafeInteger(Math.round(n * 10_000))) throw new AmmError('shares can have at most 4 decimal places');
   return n;
 }
 
@@ -324,11 +344,12 @@ export function publicStock(s, referencePrice) {
     change24h: round(price - ref),
     changePercent24h: round(((price - ref) / ref) * 100, 2),
     sharesInPool: round(s.share_reserve),
+    shortInterest: round(s.short_interest ?? 0),
     maxTradeShares: Math.floor(s.share_reserve * config.maxTradeShare * 10_000) / 10_000,
     auraInPool: round(s.aura_reserve, 2),
     // Total valuation: today's price times every share in existence (in the pool plus held by traders).
-    totalShares: round(s.share_reserve + (s.held ?? 0)),
-    marketCap: round(price * (s.share_reserve + (s.held ?? 0)), 2),
+    totalShares: round(s.share_reserve + (s.held ?? 0) - (s.short_interest ?? 0)),
+    marketCap: round(price * (s.share_reserve + (s.held ?? 0) - (s.short_interest ?? 0)), 2),
   };
 }
 

@@ -36,6 +36,10 @@ Errors always look like `{ "error": "human readable message" }`.
 | GET | `/stocks/:symbol/icon` | | A player-listed meme's icon (WebP) |
 | GET | `/stocks/:symbol/reports` | | Report count, how many are needed, and your own report |
 | POST | `/stocks/:symbol/reports` | 🔒 | Report a meme (indecent, duplicate, mean, not a meme) |
+| GET | `/stocks/:symbol/short/quote?shares=10` | 🔒 | Preview a short |
+| POST | `/stocks/:symbol/short` | 🔒 | Open a new short position |
+| POST | `/shorts/:id/close` | 🔒 | Close some or all shares in a position |
+| POST | `/shorts/:id/read-expiry` | 🔒 | Dismiss the expiry reminder for your position |
 | GET | `/portfolio` | 🔒 | Your aura, holdings, profit and net worth |
 | GET | `/trades` | 🔒 | Your recent trades |
 | GET | `/leaderboard` | | Traders ranked by net worth, 24h/7d gain, return, trades, volume or best pick |
@@ -122,6 +126,14 @@ Celebrities and people quoted are generic roles, never real people. The same eve
     "source": "FYP Insider", "changePercent": 20, "at": "2026-11-28T23:31:00.000Z" } ] }
 ```
 `changePercent` is the move for price stories, the 24h change for `spotlight` and `wrap`, the change since listing for `listing`, and `null` for `potential` and `whale`.
+
+### Short selling
+
+- Use `GET /stocks/:symbol/short/quote?shares=10` for the estimated average entry price (`quote.pricePerShare`), required collateral (`quote.aura`), spot prices before and after the order, estimated liquidation spot price, fee rate and maximum holding duration.
+- Open with `POST /stocks/:symbol/short` and a body containing `shares`, `minEntryPrice` and `maxCollateral`. Send the exact quote values as the two bounds to confirm the displayed terms. Success is `201` with `{ id, aura }`. If the quote moves outside those bounds, request and review a fresh quote.
+- Close with `POST /shorts/:id/close` and `{ shares, revision }`. Use the position's latest `revision` from `GET /portfolio`. A repeated or stale revision is rejected so retrying a partial close cannot settle it twice. A successful close returns `{ payout, pnl, aura }`. If another position's expiry triggers liquidation of this short first, the response contains `{ aura, status }`.
+- The private portfolio includes `shortValue` and `shorts` with open and recently settled lots. Each open lot has its own UTC entry and expiry timestamps, collateral, mark-to-close P&L, and liquidation estimate. Final statuses are `CLOSED`, `LIQUIDATED` and `EXPIRED`. A delisted lot has status `CLOSED` and reason `DELISTED`.
+- Stock responses expose `shortInterest` in shares. Outstanding synthetic shares are subtracted from the pool-plus-holdings count when calculating `totalShares`.
 
 ### `GET /stocks`
 ```json

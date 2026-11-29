@@ -7,6 +7,7 @@
 // Users who joined after T are compared with the starting aura they joined with.
 import { config } from './config.js';
 import { round } from './amm.js';
+import { replayShortEvent, shortEquity, shortEvents } from './shorts.js';
 
 const PERIODS = { '24h': 1, '7d': 7 };
 const CACHE_MS = 60_000; // a refresh walks every open position, so rebuild it once a minute
@@ -196,6 +197,10 @@ export function leaderboardStats(db, { fresh = false } = {}) {
       }
     }
   }
+  for (const p of db.prepare("SELECT * FROM short_positions WHERE status = 'OPEN'").iterate()) {
+    const e = byUser.get(p.user_id);
+    e.shortValue = (e.shortValue ?? 0) + shortEquity(stockById.get(p.stock_id), p);
+  }
 
   // Net effect of each user's trades inside each period, kept running in the trade state.
   const now = Date.now();
@@ -203,6 +208,7 @@ export function leaderboardStats(db, { fresh = false } = {}) {
   const periods = st.periods.map((p) => ({
     name: p.name,
     KEY,
+    from: now - p.ms,
     since: new Date(now - p.ms).toISOString().slice(0, 19).replace('T', ' '),
     aura: p.aura,
     shares: p.shares,
@@ -212,11 +218,12 @@ export function leaderboardStats(db, { fresh = false } = {}) {
   for (const [id, e] of byUser) for (const h of e.holdings) held.add(id * KEY + h.stock_id);
   const past = {};
   for (const p of periods) p.held = held;
-  for (const p of periods) past[p.name] = worthAt(db, byUser, stocks, p);
+  const shorts = shortEvents(db, Math.min(...periods.map((p) => p.from)));
+  for (const p of periods) past[p.name] = worthAt(db, byUser, stocks, p, shorts);
 
   return users.map((u) => {
     const e = byUser.get(u.id);
-    const netWorth = u.aura + e.holdingsValue;
+    const netWorth = u.aura + e.holdingsValue + (e.shortValue ?? 0);
     const change = (period) => {
       const then = past[period].get(u.id);
       return { abs: netWorth - then, pct: then > 0 ? ((netWorth - then) / then) * 100 : 0 };
@@ -245,7 +252,7 @@ export function leaderboardStats(db, { fresh = false } = {}) {
 }
 
 // Map of user id -> net worth at `period.since`, given each user's net trades after it.
-function worthAt(db, byUser, stocks, period) {
+function worthAt(db, byUser, stocks, period, shorts) {
   const { KEY } = period;
   // Pool price then: the last recorded price before then, or the listing price.
   const lastBefore = db.prepare(
@@ -260,6 +267,15 @@ function worthAt(db, byUser, stocks, period) {
     }),
   );
   const sell = (stockId, shares) => (shares > 1e-9 ? sellValue(poolThen.get(stockId), shares) : 0);
+  const positions = new Map();
+  const shortValue = new Map();
+  for (const t of shorts) {
+    if (t.created_at <= period.from) replayShortEvent(positions, t);
+    else shortValue.set(t.user_id, (shortValue.get(t.user_id) ?? 0) - t.aura_delta);
+  }
+  for (const p of positions.values()) {
+    shortValue.set(p.user_id, (shortValue.get(p.user_id) ?? 0) + shortEquity(poolThen.get(p.stock_id), p));
+  }
 
   // Positions changed in the period but no longer held (sold out since), by user.
   const held = period.held;
@@ -278,7 +294,7 @@ function worthAt(db, byUser, stocks, period) {
       out.set(id, e.u.starting_aura);
       continue;
     }
-    let worth = e.u.aura - (period.aura.get(id) ?? 0);
+    let worth = e.u.aura - (period.aura.get(id) ?? 0) + (shortValue.get(id) ?? 0);
     for (const h of e.holdings) worth += sell(h.stock_id, h.shares - (period.shares.get(id * KEY + h.stock_id) ?? 0));
     for (const [stock, shares] of soldOut.get(id) ?? []) worth += sell(stock, shares);
     out.set(id, worth);

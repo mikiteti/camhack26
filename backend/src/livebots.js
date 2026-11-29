@@ -24,6 +24,7 @@ import { SEED_STOCKS } from './seed.js';
 import { sharesForAura, round } from './amm.js';
 import { isRetired } from './retiredStocks.js';
 import { buyShares, sellShares, maxTradeShares } from './trade.js';
+import { maintainShortsForStock } from './shorts.js';
 
 export const LIVE_DEFAULTS = {
   tps: 0.2, // trades per second across all bots, as a daily average
@@ -308,6 +309,7 @@ export function createLiveBots(db, options = {}) {
     else st = pickByAttention();
     if (!st || st.status === 'delisted') return false;
 
+    maintainShortsForStock(db, st.id, Date.now());
     const pool = getStock.get(st.id);
     if (!pool || pool.status === 'delisted') return false;
     const p = price(pool);

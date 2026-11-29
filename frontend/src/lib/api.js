@@ -54,6 +54,12 @@ export const api = {
   listMeme: (listing) => request('/stocks', { method: 'POST', body: listing }),
   reports: (symbol) => request(`/stocks/${symbol}/reports`),
   report: (symbol, reason) => request(`/stocks/${symbol}/reports`, { method: 'POST', body: { reason } }),
+  shortQuote: (symbol, shares) => request(`/stocks/${symbol}/short/quote?shares=${shares}`),
+  openShort: (symbol, quote) => request(`/stocks/${symbol}/short`, {
+    method: 'POST', body: { shares: quote.shares, minEntryPrice: quote.pricePerShare, maxCollateral: quote.aura },
+  }),
+  closeShort: (id, shares, revision) => request(`/shorts/${id}/close`, { method: 'POST', body: { shares, revision } }),
+  readShortExpiry: (id) => request(`/shorts/${id}/read-expiry`, { method: 'POST' }),
 
   // portfolio
   portfolio: () => request('/portfolio'),

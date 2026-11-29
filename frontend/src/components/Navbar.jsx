@@ -77,7 +77,7 @@ export function Navbar() {
     { label: 'News', Icon: IconNews, to: href.news, active: route.page === 'news' },
     { label: 'Leaderboard', Icon: IconTrophy, to: href.leaderboard, active: route.page === 'leaderboard' },
     { label: 'Friends', Icon: IconUsers, to: href.friends, active: route.page === 'friends', badge: user ? unread : 0 },
-    { label: 'Portfolio', Icon: IconBriefcase, to: href.portfolio, active: route.page === 'portfolio' },
+    { label: 'Portfolio', Icon: IconBriefcase, to: href.portfolio, active: route.page === 'portfolio', badge: portfolio?.shorts?.filter((p) => p.expiryWarning).length },
   ]
   const youLinks = [
     { label: 'Profile', Icon: IconUser, to: href.profile, active: route.page === 'profile' },

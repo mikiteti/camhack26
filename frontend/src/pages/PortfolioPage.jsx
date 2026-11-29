@@ -20,6 +20,7 @@ import { DiversityLine } from '../components/DiversityLine.jsx'
 import { MemeAgeCard } from '../components/MemeAge.jsx'
 import { DailyCard } from '../components/DailyCard.jsx'
 import { NetWorthChart } from '../components/NetWorthChart.jsx'
+import { ShortPositions } from '../components/Shorts.jsx'
 import { EMPTY, LOW_AURA, lowAuraQuip, pnlQuip, rankFor } from '../lib/fun.js'
 import { Button, Card, Change, MemeAvatar, MemeTag, Quip, RankBadge, SectionTitle, Skeleton, textFor } from '../components/ui.jsx'
 
@@ -290,6 +291,8 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
           </div>
         )}
       </section>
+
+      {own && p?.shorts && <ShortPositions positions={p.shorts} />}
 
       {/* 6. Badges */}
       {own && (
