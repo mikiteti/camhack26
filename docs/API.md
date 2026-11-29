@@ -18,6 +18,7 @@ Errors always look like `{ "error": "human readable message" }`.
 
 | Method | Path | Auth | What it does |
 |---|---|---|---|
+| POST | `/auth/captcha` | | Issue a registration challenge |
 | POST | `/auth/register` | | Create an account (gets 10,000 aura) and log in |
 | POST | `/auth/login` | | Log in |
 | POST | `/auth/logout` | | Log out |
@@ -80,10 +81,15 @@ Errors always look like `{ "error": "human readable message" }`.
 
 ## Auth
 
+### `POST /auth/captcha`
+
+Send `{ "format": "image" }` for a base64 PNG or `{ "format": "audio" }` for a base64 WAV. The response includes an opaque `id` and either `image` or `audio`. The server sets an HTTP-only `aura_captcha` cookie. Send that cookie with subsequent challenge requests and registration. Issuing another challenge with the same cookie replaces the previous one. Each challenge expires after five minutes and is consumed on the first verification attempt from its session.
+
 ### `POST /auth/register`
-Body: `{ "username": "doge", "password": "muchsecure" }`
+Body fields are `username`, `password`, `captchaId`, and `captchaAnswer`.
 - Username: 3–20 letters, numbers or underscores, unique (case-insensitive).
 - Password: 6–72 characters (stored as a bcrypt hash).
+- CAPTCHA answer: six case-insensitive characters. An incorrect, expired or consumed answer returns `400` with `field: "captcha"`. Request another challenge before retrying. Rate-limited requests return `429` with a `Retry-After` header in seconds.
 
 `201` → `{ "user": { "id": 1, "username": "doge", "aura": 10000, "created_at": "..." } }` and sets the cookie.
 `409` if the username is taken, `400` if invalid.

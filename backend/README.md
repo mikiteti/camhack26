@@ -112,6 +112,12 @@ The constant-product pool supplies the opening proceeds and receives the buyback
 
 `npm run simulate -- --verify` includes short executions in the pool audit. An explicit simulation `--reset` clears short history and resets the insurance balance along with the rest of the market.
 
+## Registration CAPTCHA
+
+The backend serves a PNG challenge or a spoken WAV challenge. Both are rendered locally. The WAV uses bundled synthetic clips generated with [eSpeak NG](https://github.com/espeak-ng/espeak-ng). The application needs no speech package at runtime. To regenerate the clips, run `node backend/scripts/generate-captcha-voice.mjs /path/to/espeak-ng/dist/espeak-ng.js` with the `espeak-ng@1.0.2` package.
+
+SQLite creates the CAPTCHA tables at startup. The server clears expired challenges and rate-limit records at startup and once a minute. Defaults per client IP are 30 challenge requests, 25 verification attempts, and 20 registration attempts with solved challenges per 300 seconds. Override these using `CAPTCHA_GENERATION_LIMIT`, `CAPTCHA_VERIFICATION_LIMIT`, `CAPTCHA_REGISTRATION_LIMIT` and `CAPTCHA_RATE_WINDOW_SECONDS`. The production Compose stack sets `CAPTCHA_TRUST_PROXY=true` because only its nginx ingress publishes a port. Set it only behind a trusted proxy when deploying the backend separately.
+
 ## Tables
 
 | table | what it holds |

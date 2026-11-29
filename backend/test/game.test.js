@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { captchaRequest } from './captcha-fixture.js';
 import { openDb } from '../src/db.js';
 import { seed } from '../src/seed.js';
 import { createApp } from '../src/app.js';
@@ -7,9 +8,9 @@ import { config } from '../src/config.js';
 import { levelFor, questIdsFor } from '../src/routes/game.js';
 import { ageForReturn, memeAge } from '../src/memeAge.js';
 
-let server, base;
+let db, server, base;
 before(async () => {
-  const db = openDb(':memory:');
+  db = openDb(':memory:');
   seed(db);
   server = createApp(db).listen(0);
   await new Promise((r) => server.once('listening', r));
@@ -20,7 +21,8 @@ after(() => server.close());
 function client() {
   let cookie = '';
   return async (method, path, body) => {
-    const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', cookie }, body: body ? JSON.stringify(body) : undefined });
+    const data = path === '/auth/register' ? captchaRequest(db, body, cookie) : { body, cookie };
+    const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', cookie: data.cookie }, body: body ? JSON.stringify(data.body) : undefined });
     const set = res.headers.get('set-cookie');
     if (set) cookie = set.split(';')[0];
     return { status: res.status, body: await res.json() };

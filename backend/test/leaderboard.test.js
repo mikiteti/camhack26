@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { captchaRequest } from './captcha-fixture.js';
 import { openDb } from '../src/db.js';
 import { seed } from '../src/seed.js';
 import { createApp } from '../src/app.js';
@@ -88,10 +89,11 @@ test('pumping a pool you own shows no paper gain', async () => {
   const base = `http://localhost:${server.address().port}/api`;
   let cookie = '';
   const call = async (method, path, body) => {
+    const data = path === '/auth/register' ? captchaRequest(db, body, cookie) : { body, cookie };
     const res = await fetch(base + path, {
       method,
-      headers: { 'Content-Type': 'application/json', cookie },
-      body: body && JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', cookie: data.cookie },
+      body: body && JSON.stringify(data.body),
     });
     cookie = res.headers.get('set-cookie')?.split(';')[0] ?? cookie;
     return res.json();
@@ -159,10 +161,11 @@ test('topping up the leaderboard with new trades gives the same stats as a full 
   try {
     leaderboardStats(db); // builds the incremental state
     for (const name of ['dave', 'erin']) {
+      const signup = captchaRequest(db, { username: name, password: 'secret123' });
       const res = await fetch(`${base}/auth/register`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: name, password: 'secret123' }),
+        headers: { 'Content-Type': 'application/json', cookie: signup.cookie },
+        body: JSON.stringify(signup.body),
       });
       const cookie = res.headers.get('set-cookie').split(';')[0];
       const trade = (side, symbol, shares) =>

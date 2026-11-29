@@ -3,6 +3,8 @@ import bcrypt from 'bcryptjs';
 import { config } from '../config.js';
 import { createSession, setSessionCookie, clearSessionCookie, requireAuth } from '../auth.js';
 import { round } from '../amm.js';
+import { captchaHandlers } from '../captcha.js';
+import { transaction } from '../db.js';
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
 export const MAX_DISPLAY_NAME = 30;
@@ -16,8 +18,10 @@ const clean = (s) => {
 
 export function authRoutes(db) {
   const r = Router();
+  const captcha = captchaHandlers(db);
+  r.post('/captcha', captcha.issue);
 
-  r.post('/register', (req, res) => {
+  r.post('/register', captcha.verify, (req, res) => {
     const { username, password } = req.body ?? {};
     if (typeof username !== 'string' || !USERNAME_RE.test(username)) {
       return res.status(400).json({ error: 'Username must be 3-20 letters, numbers or underscores' });
@@ -29,12 +33,16 @@ export function authRoutes(db) {
       return res.status(409).json({ error: 'That username is taken' });
     }
     const hash = bcrypt.hashSync(password, 10);
-    const { lastInsertRowid } = db
-      .prepare('INSERT INTO users (username, password_hash, aura, starting_aura) VALUES (?, ?, ?, ?)')
-      .run(username, hash, config.startingAura, config.startingAura);
-    const userId = Number(lastInsertRowid);
-    setSessionCookie(res, createSession(db, userId));
-    res.status(201).json({ user: publicUser(db, userId) });
+    const account = transaction(db, () => {
+      const row = db.prepare(`
+        INSERT INTO users (username, password_hash, aura, starting_aura) VALUES (?, ?, ?, ?)
+        ON CONFLICT(username) DO NOTHING RETURNING id`).get(username, hash, config.startingAura, config.startingAura);
+      if (!row) return null;
+      return { session: createSession(db, row.id), user: publicUser(db, row.id) };
+    });
+    if (!account) return res.status(409).json({ error: 'That username is taken' });
+    setSessionCookie(res, account.session);
+    res.status(201).json({ user: account.user });
   });
 
   r.post('/login', (req, res) => {

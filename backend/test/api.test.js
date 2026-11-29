@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { captchaRequest } from './captcha-fixture.js';
 import { openDb } from '../src/db.js';
 import { seed, SEED_STOCKS } from '../src/seed.js';
 import { createApp } from '../src/app.js';
@@ -102,10 +103,11 @@ after(() => server.close());
 function client() {
   let cookie = '';
   return async (method, path, body) => {
+    const data = path === '/auth/register' ? captchaRequest(db, body, cookie) : { body, cookie };
     const res = await fetch(base + path, {
       method,
-      headers: { 'content-type': 'application/json', cookie },
-      body: body ? JSON.stringify(body) : undefined,
+      headers: { 'content-type': 'application/json', cookie: data.cookie },
+      body: body ? JSON.stringify(data.body) : undefined,
     });
     const set = res.headers.get('set-cookie');
     if (set) cookie = set.split(';')[0];

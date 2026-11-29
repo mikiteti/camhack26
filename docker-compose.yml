@@ -23,6 +23,11 @@ services:
       # the bundled frontend goes through nginx on the same origin.
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      CAPTCHA_TRUST_PROXY: ${CAPTCHA_TRUST_PROXY:-true}
+      CAPTCHA_RATE_WINDOW_SECONDS: ${CAPTCHA_RATE_WINDOW_SECONDS:-300}
+      CAPTCHA_GENERATION_LIMIT: ${CAPTCHA_GENERATION_LIMIT:-30}
+      CAPTCHA_VERIFICATION_LIMIT: ${CAPTCHA_VERIFICATION_LIMIT:-25}
+      CAPTCHA_REGISTRATION_LIMIT: ${CAPTCHA_REGISTRATION_LIMIT:-20}
       # Content check for player listings. Put OPENAI_API_KEY=sk-... in a .env file next to this one
       # (git ignores it). Without a key, listing new memes is switched off.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}

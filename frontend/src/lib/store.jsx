@@ -105,8 +105,10 @@ export function StoreProvider({ children }) {
     }
   }, [userId, refreshPortfolio, refreshUnread, refreshBoard])
 
-  const login = useCallback(async (mode, username, password) => {
-    const { user } = mode === 'register' ? await api.register(username, password) : await api.login(username, password)
+  const login = useCallback(async (mode, username, password, captchaId, captchaAnswer) => {
+    const { user } = mode === 'register'
+      ? await api.register(username, password, captchaId, captchaAnswer)
+      : await api.login(username, password)
     setPortfolio(null)
     setUser(user)
     setAuthModal(null)

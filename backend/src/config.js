@@ -4,6 +4,12 @@ function shortNumber(name, fallback, min, max = Infinity) {
   return value;
 }
 
+function positiveInteger(name, fallback) {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error(`Invalid ${name}`);
+  return value;
+}
+
 // Central place for settings. Everything can be overridden with environment variables.
 export const config = {
   port: Number(process.env.PORT) || 3000,
@@ -14,6 +20,11 @@ export const config = {
   cookieName: 'aura_session',
   // Set COOKIE_SECURE=true when serving over HTTPS.
   cookieSecure: process.env.COOKIE_SECURE === 'true',
+  captchaTrustProxy: process.env.CAPTCHA_TRUST_PROXY === 'true',
+  captchaWindowSeconds: positiveInteger('CAPTCHA_RATE_WINDOW_SECONDS', 300),
+  captchaGenerationLimit: positiveInteger('CAPTCHA_GENERATION_LIMIT', 30),
+  captchaVerificationLimit: positiveInteger('CAPTCHA_VERIFICATION_LIMIT', 25),
+  captchaRegistrationLimit: positiveInteger('CAPTCHA_REGISTRATION_LIMIT', 20),
   // Comma-separated list of frontend origins allowed to send cookies, e.g. http://localhost:5173
   corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173')
     .split(',')

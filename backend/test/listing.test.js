@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { captchaRequest } from './captcha-fixture.js';
 import fs from 'node:fs';
 import sharp from 'sharp';
 import { openDb } from '../src/db.js';
@@ -48,10 +49,11 @@ after(() => server.close());
 function client() {
   let cookie = '';
   const api = async (method, path, body) => {
+    const data = path === '/auth/register' ? captchaRequest(db, body, cookie) : { body, cookie };
     const res = await fetch(base + path, {
       method,
-      headers: { 'content-type': 'application/json', cookie },
-      body: body ? JSON.stringify(body) : undefined,
+      headers: { 'content-type': 'application/json', cookie: data.cookie },
+      body: body ? JSON.stringify(data.body) : undefined,
     });
     const set = res.headers.get('set-cookie');
     if (set) cookie = set.split(';')[0];
@@ -269,8 +271,9 @@ test('with no OpenAI key, listing is switched off instead of unchecked', async (
   await new Promise((r) => s2.once('listening', r));
   try {
     const url = `http://localhost:${s2.address().port}/api`;
+    const signup = captchaRequest(db2, { username: 'nokey', password: 'password1' });
     const reg = await fetch(`${url}/auth/register`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'nokey', password: 'password1' }),
+      method: 'POST', headers: { 'content-type': 'application/json', cookie: signup.cookie }, body: JSON.stringify(signup.body),
     });
     const cookie = reg.headers.get('set-cookie').split(';')[0];
     const info = await (await fetch(`${url}/stocks/listing-info`, { headers: { cookie } })).json();

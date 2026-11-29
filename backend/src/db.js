@@ -24,6 +24,23 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
+CREATE TABLE IF NOT EXISTS captcha_challenges (
+  session_hash TEXT PRIMARY KEY,
+  id TEXT NOT NULL UNIQUE,
+  answer_hash TEXT NOT NULL,
+  expires_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_captcha_expiry ON captcha_challenges(expires_ms);
+
+CREATE TABLE IF NOT EXISTS captcha_rate_limits (
+  scope TEXT NOT NULL,
+  client TEXT NOT NULL,
+  count INTEGER NOT NULL,
+  reset_ms INTEGER NOT NULL,
+  PRIMARY KEY (scope, client)
+);
+CREATE INDEX IF NOT EXISTS idx_captcha_rate_expiry ON captcha_rate_limits(reset_ms);
+
 -- Each stock is its own constant-product AMM pool (x * y = k).
 -- price = aura_reserve / share_reserve
 CREATE TABLE IF NOT EXISTS stocks (

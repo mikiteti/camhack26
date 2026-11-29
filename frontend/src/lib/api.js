@@ -9,9 +9,10 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, { method = 'GET', body } = {}) {
+async function request(path, { method = 'GET', body, signal } = {}) {
   const res = await fetch(`/api${path}`, {
     method,
+    signal,
     credentials: 'include',
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
@@ -28,7 +29,9 @@ async function request(path, { method = 'GET', body } = {}) {
 
 export const api = {
   // auth
-  register: (username, password) => request('/auth/register', { method: 'POST', body: { username, password } }),
+  captcha: (format, signal) => request('/auth/captcha', { method: 'POST', body: { format }, signal }),
+  register: (username, password, captchaId, captchaAnswer) =>
+    request('/auth/register', { method: 'POST', body: { username, password, captchaId, captchaAnswer } }),
   login: (username, password) => request('/auth/login', { method: 'POST', body: { username, password } }),
   logout: () => request('/auth/logout', { method: 'POST' }),
   me: () => request('/auth/me'),
