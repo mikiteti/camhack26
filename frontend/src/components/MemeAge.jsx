@@ -79,7 +79,7 @@ export function MemeAgeCard({ refreshKey, username }) {
           <Quip className="mt-3 block text-sm">{years == null && username ? 'No trades yet, so no age.' : ageQuip(years)}</Quip>
         </div>
 
-        {/* how each holding is doing + today's risers */}
+        {/* how each holding is doing */}
         <div className="space-y-4">
           {age.holdings.length > 0 && (
             <div>
@@ -101,27 +101,29 @@ export function MemeAgeCard({ refreshKey, username }) {
               <div className="mt-1 text-[10px] text-ink-400">bar = share of {whose} holdings · gain if sold now, fees included</div>
             </div>
           )}
-          {/* Trending now is a tip for your own trading, so it only shows on your own portfolio. */}
-          {!username && (
-          <div>
-            <div className="mb-2 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-400">
-              <IconTrendingUp size={12} /> Trending now
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {age.topRisers.map((t) => (
-                <span key={t.symbol} className="relative inline-flex items-center gap-2 rounded-full bg-ink-800 py-1 pl-1 pr-3 text-xs ring-1 ring-ink-600 transition hover:ring-meme-violet/60">
-                  <MemeAvatar symbol={t.symbol} size="sm" round />
-                  <StockNameWithStar symbol={t.symbol} className="font-medium text-ink-100">
-                    <a href={href.stock(t.symbol)} className="after:absolute after:inset-0">{t.symbol}</a>
-                  </StockNameWithStar>
-                  <Change pct={t.changePercent24h} className="text-xs" />
-                </span>
-              ))}
-            </div>
-          </div>
-          )}
         </div>
       </div>
+
+      {/* Trending now is a tip for your own trading, so it only shows on your own portfolio.
+          It sits under both columns and spans the full card width, wrapping onto more lines if needed. */}
+      {!username && age.topRisers.length > 0 && (
+        <div className="mt-5 border-t border-ink-700 pt-4">
+          <div className="mb-2 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-400">
+            <IconTrendingUp size={12} /> Trending now
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {age.topRisers.map((t) => (
+              <span key={t.symbol} className="relative inline-flex items-center gap-2 rounded-full bg-ink-800 py-1 pl-1 pr-3 text-xs ring-1 ring-ink-600 transition hover:ring-meme-violet/60">
+                <MemeAvatar symbol={t.symbol} size="sm" round />
+                <StockNameWithStar symbol={t.symbol} className="font-medium text-ink-100">
+                  <a href={href.stock(t.symbol)} className="after:absolute after:inset-0">{t.symbol}</a>
+                </StockNameWithStar>
+                <Change pct={t.changePercent24h} className="text-xs" />
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
     </Card>
   )
 }
