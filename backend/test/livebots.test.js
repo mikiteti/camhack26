@@ -37,6 +37,7 @@ test('live bots trade at the requested rate, through the real bookkeeping', () =
   assert.deepEqual(verifyMarket(db), []);
   // Prices follow each meme's fair price.
   const m = live.market();
+  assert.ok(m.some((stock) => stock.symbol === 'PORD' && stock.rating === 71));
   const ratios = m.map((s) => s.price / s.target).sort((a, b) => a - b);
   const median = ratios[Math.floor(ratios.length / 2)];
   assert.ok(median > 0.9 && median < 1.1, `median price / fair price ${median}`);

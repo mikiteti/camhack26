@@ -4,6 +4,7 @@ import { openDb } from '../src/db.js';
 import { seed, SEED_STOCKS } from '../src/seed.js';
 import { createApp } from '../src/app.js';
 import { config } from '../src/config.js';
+import { openShort } from '../src/shorts.js';
 
 const START = config.startingAura;
 
@@ -41,6 +42,53 @@ test('seeding refreshes catalogue copy without changing existing market data', (
 
 let db, server, base;
 
+test('reseeding adds missing memes and preserves existing rows, aliases and open positions', () => {
+  const existing = openDb(':memory:');
+  try {
+    seed(existing);
+    existing.exec(`
+      DELETE FROM stocks WHERE symbol IN ('PORD', 'WCHEW', 'FCAFE', 'LINK');
+      UPDATE stocks SET name = 'Coal Mining Theo Von' WHERE symbol = 'THEO';
+      INSERT INTO users (id, username, password_hash, aura) VALUES (1, 'longshort', 'unused', 10000);
+      INSERT INTO stocks (symbol, name, description, starting_price, aura_reserve, share_reserve, creator_id)
+      VALUES ('NIBL', 'L Nibbles!', 'Existing listing', 8, 8000, 1000, 1),
+             ('TBL', 'Young Link Looking Over a Table', 'Existing alias', 7, 7000, 1000, 1),
+             ('FCAFE', 'Unrelated ticker owner', 'Keep this listing', 6, 6000, 1000, 1);
+    `);
+    const { id } = existing.prepare("SELECT id FROM stocks WHERE symbol = 'THEO'").get();
+    openShort(existing, id, 1, 10, { minEntryPrice: 0, maxCollateral: 10000 });
+    const before = Object.fromEntries(['users', 'holdings', 'trades', 'short_positions', 'short_trades', 'short_reserve']
+      .map((table) => [table, existing.prepare(`SELECT * FROM ${table}`).all()]));
+    const theo = existing.prepare('SELECT * FROM stocks WHERE id = ?').get(id);
+    const history = existing.prepare('SELECT * FROM price_history WHERE stock_id = ?').all(id);
+
+    assert.equal(seed(existing), 1);
+    assert.equal(seed(existing), 0);
+    assert.deepEqual({ ...existing.prepare('SELECT * FROM stocks WHERE id = ?').get(id) }, {
+      ...theo, name: 'Smoove Off', description: SEED_STOCKS.find((stock) => stock.symbol === 'THEO').description,
+    });
+    assert.deepEqual(existing.prepare('SELECT * FROM price_history WHERE stock_id = ?').all(id), history);
+    for (const [table, rows] of Object.entries(before)) {
+      assert.deepEqual(existing.prepare(`SELECT * FROM ${table}`).all(), rows);
+    }
+    assert.equal(existing.prepare("SELECT name FROM stocks WHERE symbol = 'NIBL'").get().name, 'L Nibbles!');
+    assert.equal(existing.prepare("SELECT description FROM stocks WHERE symbol = 'FCAFE'").get().description, 'Keep this listing');
+    assert.equal(existing.prepare("SELECT COUNT(*) AS n FROM stocks WHERE symbol IN ('WCHEW', 'LINK')").get().n, 0);
+    const pord = existing.prepare("SELECT id, starting_price, aura_reserve, share_reserve FROM stocks WHERE symbol = 'PORD'").get();
+    assert.equal(pord.aura_reserve, pord.starting_price * pord.share_reserve);
+    assert.deepEqual(existing.prepare('SELECT price FROM price_history WHERE stock_id = ?').all(pord.id).map((point) => point.price), [pord.starting_price]);
+    existing.exec(`
+      UPDATE stocks SET name = 'Coal Mining Theo Von' WHERE id = ${id};
+      INSERT INTO stocks (symbol, name, starting_price, aura_reserve, share_reserve, creator_id)
+      VALUES ('SMOVE', 'Smooth Off', 5, 5000, 1000, 1);
+    `);
+    assert.equal(seed(existing), 0);
+    assert.equal(existing.prepare('SELECT name FROM stocks WHERE id = ?').get(id).name, 'Coal Mining Theo Von');
+  } finally {
+    existing.close();
+  }
+});
+
 before(async () => {
   db = openDb(':memory:');
   seed(db);
@@ -64,6 +112,24 @@ function client() {
     return { status: res.status, body: await res.json() };
   };
 }
+
+test('a new catalogue meme can be traded, shorted and displayed in the portfolio', async () => {
+  const api = client();
+  assert.equal((await api('POST', '/auth/register', { username: 'pordtrader', password: 'pordsecure' })).status, 201);
+  const { body: { stocks } } = await api('GET', '/stocks');
+  assert.ok(stocks.some((stock) => stock.symbol === 'PORD' && stock.name === 'Pord'));
+  assert.equal((await api('POST', '/stocks/PORD/buy', { shares: 10 })).status, 200);
+  assert.equal((await api('POST', '/stocks/PORD/sell', { shares: 2 })).status, 200);
+  const { body: { quote } } = await api('GET', '/stocks/PORD/short/quote?shares=5');
+  const order = { shares: 5, minEntryPrice: quote.pricePerShare, maxCollateral: quote.aura };
+  const short = await api('POST', '/stocks/PORD/short', order);
+  assert.equal(short.status, 201);
+  const { body: portfolio } = await api('GET', '/portfolio');
+  assert.equal(portfolio.holdings.find((holding) => holding.symbol === 'PORD').shares, 8);
+  const position = portfolio.shorts.find((p) => p.symbol === 'PORD');
+  assert.equal(position.shares, 5);
+  assert.equal((await api('POST', `/shorts/${position.id}/close`, { shares: 5, revision: position.revision })).status, 200);
+});
 
 test('register gives the starting aura and logs you in', async () => {
   const api = client();
