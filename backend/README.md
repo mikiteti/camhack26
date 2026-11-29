@@ -71,9 +71,8 @@ docker compose stop bots            # stop trading (it restarts with the server 
 
 To change the rate, run the `up -d bots` line again with a new `BOT_TPS`. It needs bots to exist, so run `npm run simulate` once first.
 
-How the bots act like people:
+The bots don't use the site: trades are written straight to the database, arriving at random at the chosen rate, each made by one of the existing bots (busier bots more often). What makes the trades look real:
 
-- They trade in sessions: a bot opens the app, looks around for a few seconds, makes one to a handful of trades with thinking time in between (usually 5 to 60 seconds), then goes away. About `tps x 20` bots are online at any moment.
 - Each bot keeps the same personality across restarts (it comes from the bot's id): how often it trades (some lurkers barely do), how big it goes (a few whales), two to five favourite memes, paper hands that panic-sell in a dip, and a style: buying what looks cheap, chasing what's moving, or just yoloing.
 - They look at their own bags, their favourites, or whatever is buzzing, and buy or sell from there. Broke bots sell more, flush ones buy more.
 - Round amounts: "Â5,000 worth", "sell half", "sell 50".

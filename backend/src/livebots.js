@@ -3,10 +3,10 @@
 // Start it next to the server (same database) and leave it running:
 //   npm run bots -- --tps 0.5        or        BOT_TPS=0.5 npm run bots
 //
-// --tps sets how many trades per second all the bots make together, averaged over a day. The bots
-// try to behave like people rather than a metronome:
-//   - They come online in sessions: open the app, look around for a few seconds, make one to a
-//     handful of trades with some thinking time in between, then leave for a while.
+// --tps sets how many trades per second all the bots make together, averaged over a day. Bots
+// don't use the site: trades are written straight to the database, arriving at random (a Poisson
+// stream) at that rate, each one made by a bot picked by how active it is. The trades themselves
+// look like people's:
 //   - Busy evenings, quiet nights and slightly busier weekends (UK time), like the simulation.
 //     The --tps figure is the daily average; --flat keeps it constant instead.
 //   - Each bot has a personality that stays the same between restarts: how often it trades, how
@@ -29,8 +29,6 @@ export const LIVE_DEFAULTS = {
   tps: 0.2, // trades per second across all bots, as a daily average
   flat: false, // true: same rate all day instead of following the daily rhythm
   seed: undefined, // random seed for the market's moods (bot personalities never change)
-  tradesPerSession: 3, // average trades a bot makes each time it comes online
-  thinkSeconds: 20, // average pause between a bot's trades within a session
   log: console.log,
   verbose: false, // log every trade
   statsSeconds: 60, // how often to print a summary line (0 = never)
@@ -170,7 +168,6 @@ export function createLiveBots(db, options = {}) {
         style: styleRoll < 0.55 ? 'value' : styleRoll < 0.8 ? 'momentum' : 'yolo',
         favouriteSeeds: [p.next(), p.next(), p.next(), p.next(), p.next()].slice(0, 2 + Math.floor(p.next() * 4)),
         favourites: [],
-        online: false,
       };
     });
   if (!bots.length) throw new Error('There are no bots yet. Run `npm run simulate` first to create them.');
@@ -188,11 +185,6 @@ export function createLiveBots(db, options = {}) {
     }
     return bots[lo];
   };
-
-  // Each trade keeps a bot online for about `think` seconds, so about tps x think bots are online
-  // at once. Shorten the pauses if that would need more than half the bots.
-  const tradesPerSession = Math.max(1, opts.tradesPerSession);
-  const think = Math.min(opts.thinkSeconds, (0.5 * bots.length) / (opts.tps * 1.6)) * SEC;
 
   // ---- stocks and their fair prices
   const ratings = new Map(SEED_STOCKS.map((s) => [s.symbol.toUpperCase(), s.aura]));
@@ -298,7 +290,7 @@ export function createLiveBots(db, options = {}) {
   const getAura = db.prepare('SELECT aura FROM users WHERE id = ?');
   const getHoldings = db.prepare('SELECT stock_id, shares FROM holdings WHERE user_id = ? AND shares > 0');
 
-  const stats = { trades: 0, buys: 0, sells: 0, volume: 0, failed: 0, sessions: 0, online: 0 };
+  const stats = { trades: 0, buys: 0, sells: 0, volume: 0, failed: 0 };
   let window = { trades: 0, buys: 0, sells: 0, volume: 0, since: 0 };
 
   // Tries to make one trade; returns true if it did. Runs inside its own transaction.
@@ -394,44 +386,19 @@ export function createLiveBots(db, options = {}) {
 
   // ---- the schedule
   const queue = new Queue();
-  // Keeps the real rate on target: if bots keep skipping trades, sessions get a little more frequent.
+  // Keeps the real rate on target: if bots keep skipping trades, trades come a little more often.
   let correction = 1;
   let expected = 0;
   let actual = 0;
   const rateAt = (now) => opts.tps * (opts.flat ? 1 : rhythm(now));
 
-  const scheduleSession = (now) => {
-    const sessionRate = (rateAt(now) * correction) / tradesPerSession; // sessions per second
-    queue.push(now + r.exp(1000 / sessionRate), startSession);
+  // The next trade comes after a random (exponential) wait, so trades arrive like a Poisson stream.
+  const scheduleTrade = (now) => {
+    queue.push(now + r.exp(1000 / (rateAt(now) * correction)), nextTrade);
   };
-  const startSession = (now) => {
-    scheduleSession(now);
-    joinSession(now, r.uni(3, 25) * SEC); // opens the app and has a look first
-  };
-  const joinSession = (now, firstDelay) => {
-    let b = null;
-    for (let tries = 0; tries < 20 && !b; tries++) {
-      const c = pickBot();
-      if (!c.online) b = c;
-    }
-    if (!b) return;
-    b.online = true;
-    stats.sessions++;
-    stats.online++;
-    // How many trades this time: usually a couple, sometimes a long session.
-    b.left = 1 + Math.round(r.exp(tradesPerSession - 1));
-    queue.push(now + firstDelay, (t) => sessionStep(b, t));
-  };
-  const sessionStep = (b, now) => {
-    if (tryTrade(b)) actual++;
-    b.left--;
-    if (b.left > 0 && !stopped) {
-      // Thinking time: mostly a few seconds to a minute, now and then much longer.
-      queue.push(now + think * Math.exp(0.8 * r.normal() - 0.32), (t) => sessionStep(b, t));
-    } else {
-      b.online = false;
-      stats.online--;
-    }
+  const nextTrade = (now) => {
+    scheduleTrade(now);
+    if (tryTrade(pickBot())) actual++;
   };
 
   let lastStats = 0;
@@ -448,7 +415,7 @@ export function createLiveBots(db, options = {}) {
       log(
         `${new Date(now).toISOString().slice(0, 19).replace('T', ' ')}  ${window.trades} trades in ${Math.round(secs)}s ` +
           `(${(window.trades / secs).toFixed(2)}/s, aiming for ${rateAt(now).toFixed(2)}/s), ` +
-          `${window.buys} buys / ${window.sells} sells, Â${Math.round(window.volume).toLocaleString('en-GB')} traded, ${stats.online} bots online`,
+          `${window.buys} buys / ${window.sells} sells, Â${Math.round(window.volume).toLocaleString("en-GB")} traded`,
       );
       lastStats = now;
       window = { trades: 0, buys: 0, sells: 0, volume: 0, since: now };
@@ -470,11 +437,7 @@ export function createLiveBots(db, options = {}) {
     lastStats = now;
     queue.push(now + MIN, everyMinute);
     queue.push(now + 5 * SEC, everyFiveSeconds);
-    scheduleSession(now);
-    // Start as if the bots had been at it for a while: some are already mid-session.
-    const sessionRate = rateAt(now) / tradesPerSession;
-    const warm = Math.round(sessionRate * (14 + (think / SEC) * (tradesPerSession - 1)));
-    for (let i = 0; i < warm; i++) joinSession(now, r.uni(0, think));
+    scheduleTrade(now);
     log(
       `Live bots: ${bots.length} bots trading ${stockList.length} memes at ${opts.tps} trades/s ` +
         `${opts.flat ? '(flat)' : '(daily average; busier evenings, quieter nights)'}, seed ${seedNum}`,
@@ -504,7 +467,7 @@ export function createLiveBots(db, options = {}) {
 
 // ---------------------------------------------------------------- command line
 
-const HELP = `Keep the bots trading in real time, like people, next to real players.
+const HELP = `Keep the bots trading in real time with realistic trades, next to real players.
 
   npm run bots -- --tps 0.5 [options]
   BOT_TPS=0.5 npm run bots

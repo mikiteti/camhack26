@@ -16,7 +16,7 @@ services:
       - exchange-data:/app/data
     restart: unless-stopped
 
-  # Live bots: the simulated traders keep trading in real time, like people (src/livebots.js).
+  # Live bots: the simulated traders keep trading in real time with realistic trades (src/livebots.js).
   # Off unless asked for. Start it with a rate, in trades per second across all bots:
   #   BOT_TPS=0.5 docker compose --profile bots up -d bots
   bots:
