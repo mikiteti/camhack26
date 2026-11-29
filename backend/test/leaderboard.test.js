@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../src/db.js';
 import { seed } from '../src/seed.js';
 import { createApp } from '../src/app.js';
+import { simulate } from '../src/simulate.js';
 import { leaderboardStats } from '../src/leaderboard.js';
 import { config } from '../src/config.js';
 import { liquidationValue, spotPrice } from '../src/amm.js';
@@ -180,4 +181,18 @@ test('topping up the leaderboard with new trades gives the same stats as a full 
     server.close();
     db.close();
   }
+});
+
+test('trades sliding out of the 24h and 7d windows are taken off incrementally', (t) => {
+  const db = openDb(':memory:');
+  seed(db);
+  simulate(db, { bots: 80, days: 9, trades: 4_000, seed: 11 });
+  const strip = (rows) => rows.map(({ joinedAt, ...r }) => r).sort((a, b) => a.id - b.id);
+  const before = strip(leaderboardStats(db)); // builds the running sums now
+  // 50 minutes later (under the hourly safety-net rebuild): an hour of trades has left each window.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 50 * 60_000 });
+  const slid = strip(leaderboardStats(db));
+  assert.notDeepEqual(slid, before);
+  assert.deepEqual(slid, strip(leaderboardStats(db, { fresh: true })));
+  db.close();
 });

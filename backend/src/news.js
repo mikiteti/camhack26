@@ -197,7 +197,8 @@ function story(kind, key, v, used) {
   };
 }
 
-export function createNewsFeed(db) {
+// `minRebuildMs`: shortest time between rebuilds when new trades keep arriving.
+export function createNewsFeed(db, { minRebuildMs = 30_000 } = {}) {
   const activeStocks = db.prepare(`
     SELECT id, symbol, name, description, starting_price, created_at, creator_id,
       (SELECT username FROM users WHERE id = stocks.creator_id) AS creator_name
@@ -214,7 +215,7 @@ export function createNewsFeed(db) {
     WHERE created_at >= datetime('now', '-1 days') AND aura_amount >= ?
     ORDER BY aura_amount DESC LIMIT 3`);
   const toMs = (t) => Date.parse(t.replace(' ', 'T') + 'Z');
-  // The feed is rebuilt when a trade or price point arrives, or after a minute (time moves on).
+  // The feed is rebuilt when a trade or price point arrives (at most every 30 s), or after a minute (time moves on).
   const dataVersion = db.prepare(
     'SELECT (SELECT COALESCE(MAX(id), 0) FROM trades) || \'-\' || (SELECT COALESCE(MAX(id), 0) FROM price_history) AS v',
   );
@@ -222,7 +223,10 @@ export function createNewsFeed(db) {
   let cache = null;
   return function memeNews(limit = 12) {
     const version = dataVersion.get().v;
-    if (cache && cache.version === version && Date.now() - cache.at < 60_000) return cache.items.slice(0, limit);
+    // With bots trading every second the version changes all the time, so rebuild at most every
+    // 30 s: the page polls every 30 s anyway, and a rebuild reads a whole day of trades.
+    const age = cache ? Date.now() - cache.at : Infinity;
+    if (cache && age < 60_000 && (cache.version === version || age < minRebuildMs)) return cache.items.slice(0, limit);
     const now = Date.now();
     const prices = priceIndex(db);
     const stocks = activeStocks.all(...retiredSymbols);

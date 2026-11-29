@@ -9,7 +9,7 @@ import { config } from './config.js';
 import { round } from './amm.js';
 
 const PERIODS = { '24h': 1, '7d': 7 };
-const CACHE_MS = 5_000;
+const CACHE_MS = 15_000; // a refresh walks every open position, so share it for a while
 // Best pick only counts positions bought for at least this much aura, so a 5-aura punt can't win.
 const MIN_PICK = 1000;
 
@@ -24,55 +24,141 @@ export const SORTS = {
 };
 
 // The trade log only grows, so the expensive parts are kept between calls and topped up with
-// just the new trades: per-user trade totals, every open position, and the trades of the last
-// 7 days (for the 24h/7d changes). A full rebuild happens on the first call, if the log ever
-// shrinks (a simulation reset), and every few minutes as a safety net.
-const REBUILD_MS = 5 * 60_000;
+// just the new trades: per-user trade totals, every open position, and for each period (24h, 7d)
+// the net aura and shares each user gained in it. Those period sums are kept running: new trades
+// are added, and trades that slide out of a period are taken off again, so a refresh costs the
+// trades since the last one rather than the whole week. The last 7 days of trades are kept in
+// compact typed arrays for that. A full rebuild happens on the first call, if the log shrinks
+// (a simulation reset), if timestamps move (`simulate --advance` in another process) or if a stock
+// id outgrows the key space. Open positions are re-read every few minutes as a safety net, for
+// holdings that change without a trade (a delisting pays holders out).
+const HOLDINGS_MS = 5 * 60_000;
 const WINDOW_MS = Math.max(...Object.values(PERIODS)) * 86_400_000;
 const states = new WeakMap(); // db -> state
 const toMs = (sqliteTime) => Date.parse(sqliteTime.replace(' ', 'T') + 'Z');
+const TRADE_COLS = `id, user_id, stock_id, side, shares, aura_amount, CAST(strftime('%s', created_at) AS INTEGER) * 1000 AS t, created_at`;
+
+// The 7-day window as columns: user, stock, shares gained, aura gained, time (ms).
+class Window {
+  constructor(size = 1024) {
+    this.start = 0; // everything before this has left every period
+    this.length = 0;
+    this.resize(size);
+  }
+  // New arrays of `size`, holding entries [from, length) moved down to index 0. Returns the shift.
+  resize(size, from = 0) {
+    const cols = { user: Int32Array, stock: Int32Array, shares: Float64Array, aura: Float64Array, t: Float64Array };
+    for (const [k, Type] of Object.entries(cols)) {
+      const next = new Type(size);
+      if (this[k]) next.set(this[k].subarray(from, this.length));
+      this[k] = next;
+    }
+    this.length -= from;
+    this.start -= from;
+    return from;
+  }
+  push(row) {
+    if (this.length === this.user.length) this.resize(this.user.length * 2);
+    const i = this.length++;
+    this.user[i] = row.user_id;
+    this.stock[i] = row.stock_id;
+    this.shares[i] = row.side === 'buy' ? row.shares : -row.shares;
+    this.aura[i] = row.side === 'buy' ? -row.aura_amount : row.aura_amount;
+    this.t[i] = row.t;
+  }
+}
 
 function tradeState(db, fresh = false) {
   const { maxId } = db.prepare('SELECT COALESCE(MAX(id), 0) AS maxId FROM trades').get();
   let st = states.get(db);
-  if (fresh || !st || maxId < st.lastId || Date.now() - st.builtAt > REBUILD_MS) {
-    st = { lastId: 0, builtAt: Date.now(), totals: new Map(), holdings: new Map(), window: [] };
+  const moved = st && st.lastId && db.prepare('SELECT created_at FROM trades WHERE id = ?').get(st.lastId)?.created_at !== st.lastAt;
+  if (fresh || !st || moved || maxId < st.lastId) {
+    const { maxStock } = db.prepare('SELECT COALESCE(MAX(id), 0) AS maxStock FROM stocks').get();
+    // Small enough that user * KEY + stock stays a small integer, which Maps hash fastest.
+    const KEY = 2 ** Math.ceil(Math.log2(Math.max(2, (maxStock + 1) * 2)));
+    st = { lastId: 0, lastAt: null, KEY, totals: new Map(), holdings: new Map(), window: new Window() };
+    st.periods = Object.entries(PERIODS).map(([name, days]) => ({ name, ms: days * 86_400_000, head: 0, aura: new Map(), shares: new Map() }));
     for (const t of db.prepare('SELECT user_id, COUNT(*) AS n, SUM(aura_amount) AS vol FROM trades GROUP BY user_id').iterate()) {
       st.totals.set(t.user_id, { trades: t.n, volume: t.vol });
     }
-    for (const h of db.prepare('SELECT user_id, stock_id, shares, entry_basis FROM holdings WHERE shares > 0').iterate()) {
-      if (!st.holdings.has(h.user_id)) st.holdings.set(h.user_id, []);
-      st.holdings.get(h.user_id).push(h);
-    }
+    loadHoldings(db, st);
     const from = new Date(Date.now() - WINDOW_MS).toISOString().slice(0, 19).replace('T', ' ');
-    st.window = db
-      .prepare('SELECT user_id, stock_id, side, shares, aura_amount, created_at FROM trades WHERE created_at > ? ORDER BY id')
-      .all(from)
-      .map(windowRow);
+    let last = null;
+    for (const t of db.prepare(`SELECT ${TRADE_COLS} FROM trades WHERE created_at > ? AND id <= ? ORDER BY created_at, id`).iterate(from, maxId)) {
+      addToPeriods(st, t);
+      st.window.push(t);
+      if (!last || t.id > last.id) last = t;
+    }
     st.lastId = maxId;
+    st.lastAt = maxId ? (last?.id === maxId ? last.created_at : db.prepare('SELECT created_at FROM trades WHERE id = ?').get(maxId).created_at) : null;
     states.set(db, st);
-    return st;
-  }
-  if (maxId > st.lastId) {
-    const fresh = db
-      .prepare('SELECT user_id, stock_id, side, shares, aura_amount, created_at FROM trades WHERE id > ? ORDER BY id')
-      .all(st.lastId);
+  } else if (maxId > st.lastId) {
+    const fresh = db.prepare(`SELECT ${TRADE_COLS} FROM trades WHERE id > ? ORDER BY id`).all(st.lastId);
+    if (fresh.some((t) => t.stock_id * 2 >= st.KEY)) return tradeState(db, true); // a new stock outgrew the keys
     const touched = new Set();
     for (const t of fresh) {
       const tot = st.totals.get(t.user_id) ?? { trades: 0, volume: 0 };
       tot.trades += 1;
       tot.volume += t.aura_amount;
       st.totals.set(t.user_id, tot);
-      st.window.push(windowRow(t));
+      addToPeriods(st, t);
+      st.window.push(t);
       touched.add(t.user_id);
     }
     const holdingsOf = db.prepare('SELECT user_id, stock_id, shares, entry_basis FROM holdings WHERE user_id = ? AND shares > 0');
-    for (const id of touched) st.holdings.set(id, holdingsOf.all(id));
+    for (const id of touched) st.holdings.set(id, holdingsOf.all(id).map(plainHolding));
     st.lastId = maxId;
+    st.lastAt = fresh[fresh.length - 1].created_at;
   }
-  const cutoff = Date.now() - WINDOW_MS;
-  if (st.window.length && st.window[0].t <= cutoff) st.window = st.window.filter((t) => t.t > cutoff);
+  if (Date.now() - st.holdingsAt > HOLDINGS_MS) loadHoldings(db, st);
+  // Take off the trades that have slid out of each period since last time.
+  const now = Date.now();
+  const w = st.window;
+  for (const p of st.periods) {
+    const cutoff = now - p.ms;
+    if (p.head < w.start) p.head = w.start;
+    while (p.head < w.length && w.t[p.head] <= cutoff) {
+      const i = p.head++;
+      bump(p.aura, w.user[i], -w.aura[i]);
+      bump(p.shares, w.user[i] * st.KEY + w.stock[i], -w.shares[i]);
+    }
+  }
+  w.start = Math.min(...st.periods.map((p) => p.head));
+  // Once most of the arrays are trades that left every period, move the rest down.
+  if (w.start > 4096 && w.start > w.length / 2) {
+    const shift = w.resize(Math.max(1024, 2 * (w.length - w.start)), w.start);
+    for (const p of st.periods) p.head -= shift;
+  }
   return st;
+}
+
+// Rows from node:sqlite have no prototype and are slow to read in hot loops; this runs over
+// every open position several times per refresh, so keep holdings as ordinary objects.
+const plainHolding = (h) => ({ user_id: h.user_id, stock_id: h.stock_id, shares: h.shares, entry_basis: h.entry_basis });
+
+function loadHoldings(db, st) {
+  st.holdings = new Map();
+  for (const h of db.prepare('SELECT user_id, stock_id, shares, entry_basis FROM holdings WHERE shares > 0').iterate()) {
+    if (!st.holdings.has(h.user_id)) st.holdings.set(h.user_id, []);
+    st.holdings.get(h.user_id).push(plainHolding(h));
+  }
+  st.holdingsAt = Date.now();
+}
+
+function bump(map, key, by) {
+  const v = (map.get(key) ?? 0) + by;
+  if (Math.abs(v) < 1e-9) map.delete(key);
+  else map.set(key, v);
+}
+
+// Every trade goes into every period; the heads take off whatever is older than the period.
+function addToPeriods(st, t) {
+  const shares = t.side === 'buy' ? t.shares : -t.shares;
+  const aura = t.side === 'buy' ? -t.aura_amount : t.aura_amount;
+  for (const p of st.periods) {
+    bump(p.aura, t.user_id, aura);
+    bump(p.shares, t.user_id * st.KEY + t.stock_id, shares);
+  }
 }
 
 // Same as liquidationValue (what selling `shares` into the pool pays after the fee), without
@@ -81,14 +167,6 @@ function sellValue(pool, shares) {
   const out = pool.aura_reserve - (pool.aura_reserve * pool.share_reserve) / (pool.share_reserve + shares);
   return out * (1 - config.tradeFee);
 }
-
-const windowRow = (t) => ({
-  user: t.user_id,
-  stock: t.stock_id,
-  shares: t.side === 'buy' ? t.shares : -t.shares, // shares gained
-  aura: t.side === 'buy' ? -t.aura_amount : t.aura_amount, // aura gained
-  t: toMs(t.created_at),
-});
 
 // `fresh` rebuilds from scratch instead of topping up (tests use it to check the two agree).
 export function leaderboardStats(db, { fresh = false } = {}) {
@@ -119,23 +197,16 @@ export function leaderboardStats(db, { fresh = false } = {}) {
     }
   }
 
-  // Net effect of each user's trades inside each period, from the 7-day window, in one pass.
-  // Keys are numbers (user * KEY + stock) so this stays cheap with tens of thousands of trades.
+  // Net effect of each user's trades inside each period, kept running in the trade state.
   const now = Date.now();
-  // Small enough that user * KEY + stock stays a small integer, which Maps hash fastest.
-  const KEY = 2 ** Math.ceil(Math.log2(Math.max(2, ...stocks.map((s) => s.id + 1))));
-  const periods = Object.entries(PERIODS).map(([name, days]) => {
-    const from = now - days * 86_400_000;
-    return { name, from, KEY, since: new Date(from).toISOString().slice(0, 19).replace('T', ' '), aura: new Map(), shares: new Map() };
-  });
-  for (const t of st.window) {
-    for (const p of periods) {
-      if (t.t <= p.from) continue;
-      p.aura.set(t.user, (p.aura.get(t.user) ?? 0) + t.aura);
-      const key = t.user * KEY + t.stock;
-      p.shares.set(key, (p.shares.get(key) ?? 0) + t.shares);
-    }
-  }
+  const { KEY } = st;
+  const periods = st.periods.map((p) => ({
+    name: p.name,
+    KEY,
+    since: new Date(now - p.ms).toISOString().slice(0, 19).replace('T', ' '),
+    aura: p.aura,
+    shares: p.shares,
+  }));
 
   const held = new Set();
   for (const [id, e] of byUser) for (const h of e.holdings) held.add(id * KEY + h.stock_id);

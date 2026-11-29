@@ -10,7 +10,8 @@ import { socialRoutes } from './routes/social.js';
 import { gameRoutes } from './routes/game.js';
 import { createNewsFeed } from './news.js';
 
-// `options.moderate` replaces the OpenAI content check (tests use it).
+// `options.moderate` replaces the OpenAI content check, `options.newsRebuildMs` the news
+// feed's 30 s rebuild throttle (tests use both).
 export function createApp(db, options = {}) {
   const app = express();
   app.set('trust proxy', 1);
@@ -29,7 +30,7 @@ export function createApp(db, options = {}) {
   app.use('/api', socialRoutes(db));
   app.use('/api', gameRoutes(db));
   // Meme news: made-up stories behind real price moves (see news.js).
-  const news = createNewsFeed(db);
+  const news = createNewsFeed(db, { minRebuildMs: options.newsRebuildMs });
   app.get('/api/news', (req, res) => {
     const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 12));
     res.json({ items: news(limit) });
