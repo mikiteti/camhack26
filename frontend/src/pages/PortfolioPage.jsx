@@ -3,7 +3,7 @@ import { StockNameWithStar, TraderWatchStar } from '../components/WatchlistStar.
 //   1. Your holdings (title, rank, today's card)
 //   2. Liquid aura (spendable balance)
 //   3. Holdings value (with unrealised P&L)
-//      + Net worth: the two added up (plus open shorts), i.e. what selling everything now would leave
+//      + Net worth: liquid aura + holdings at market price (plus open shorts), with the sell-everything value under it
 //   4. Diversity line (how the value is spread across stocks)
 //      + Meme Age (how on-trend your holdings are; just for fun)
 //   5. Your bought stocks (holding cards, sortable)
@@ -14,6 +14,7 @@ import { useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtCompact, fmtPct, fmtPrice, fmtShares, fmtSigned, timeAgo } from '../lib/format.js'
 import { registerStockIcons } from '../lib/memeArtwork.js'
+import { marketWorth } from '../lib/networth.js'
 import { href, usePoll } from '../lib/hooks.js'
 import { useStocks, useStore } from '../lib/store.jsx'
 import { Sparkline, withNow } from '../components/charts.jsx'
@@ -146,6 +147,9 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
   const profitPct = totalCost ? (totalProfit / totalCost) * 100 : 0
   const pnl = p ? p.netWorth - p.startingAura : 0
   const hasShorts = Math.abs(p?.shortValue ?? 0) >= 0.005
+  // Net worth at market prices; p.netWorth (the sell-everything value) is shown under it.
+  const worth = marketWorth(p)
+  const marketPnl = p ? worth - p.startingAura : 0
   const best = holdings.length ? holdings.reduce((a, b) => (b.pct > a.pct ? b : a)) : null
   const worst = holdings.length ? holdings.reduce((a, b) => (b.pct < a.pct ? b : a)) : null
   const lowAura = p && p.aura < LOW_AURA
@@ -219,28 +223,23 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
               <IconTrophy size={14} className="inline -mt-0.5" /> Net worth
             </>
           }
-          hint={own ? 'If you sold everything now' : 'If they sold everything now'}
+          hint="At market prices"
           loading={!p}
         >
           {/* Same size and line count as Holdings if sold, so this card doesn't make the row taller. */}
-          <div className="num text-4xl font-bold tracking-tight text-aura sm:text-5xl lg:text-3xl xl:text-4xl">{p && fmtAura(p.netWorth)}</div>
+          <div className="num text-4xl font-bold tracking-tight text-aura sm:text-5xl lg:text-3xl xl:text-4xl">{p && fmtAura(worth)}</div>
           {p && (
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm" title={`Since the ${fmtAura(p.startingAura)} starting aura`}>
-              <span className={`num font-medium ${textFor(pnl)}`}>{fmtSigned(pnl)}</span>
-              <Change pct={p.startingAura ? (pnl / p.startingAura) * 100 : 0} chip />
+              <span className={`num font-medium ${textFor(marketPnl)}`}>{fmtSigned(marketPnl)}</span>
+              <Change pct={p.startingAura ? (marketPnl / p.startingAura) * 100 : 0} chip />
             </div>
           )}
           {p && (
             <div
               className="mt-1 truncate text-xs text-ink-400"
-              title={`${fmtAura(p.aura)} liquid + ${fmtAura(p.holdingsValue)} holdings${hasShorts ? ` + ${fmtAura(p.shortValue)} from closing shorts` : ''} = ${fmtAura(p.netWorth)}`}
+              title={`${fmtAura(p.aura)} liquid + ${fmtAura(p.holdingsValue)} holdings if sold${hasShorts ? ` + ${fmtAura(p.shortValue)} from closing shorts` : ''} = ${fmtAura(p.netWorth)}`}
             >
-              = <span className="num">{fmtCompact(p.aura)}</span> liquid + <span className="num">{fmtCompact(p.holdingsValue)}</span> holdings
-              {hasShorts && (
-                <>
-                  {' '}+ <span className="num">{fmtCompact(p.shortValue)}</span> shorts
-                </>
-              )}
+              {own ? 'You’d have' : 'They’d have'} <span className="num font-medium text-ink-100">{fmtAura(p.netWorth)}</span> if everything sold
             </div>
           )}
         </BigStat>

@@ -1,6 +1,7 @@
 import { IconBriefcase, IconChartLine, IconLogout, IconNews, IconSparkles, IconTrophy, IconUser, IconUsers } from '@tabler/icons-react'
 import { useFlash, useRoute, href } from '../lib/hooks.js'
 import { fmtAura } from '../lib/format.js'
+import { marketWorth } from '../lib/networth.js'
 import { useStore } from '../lib/store.jsx'
 import { rankFor } from '../lib/fun.js'
 import { Button, RankBadge } from './ui.jsx'
@@ -142,7 +143,7 @@ export function Navbar() {
           {/* net worth / liquid aura, in the far right corner */}
           {user && (
             <a href={href.portfolio} className="rounded-full">
-              <AuraPill aura={aura} netWorth={portfolio?.netWorth} />
+              <AuraPill aura={aura} netWorth={marketWorth(portfolio)} />
             </a>
           )}
           {user === null && (
