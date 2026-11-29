@@ -20,7 +20,8 @@ const FEEDS = {
     item({ guid: 'post:1', title: 'Elvis Pompadour Fetish Hits Timelines', link: 'https://knowyourmeme.com/memes/elvis', date: 'Sat, 28 Nov 2026 20:01:03 -0500', body: 'Blocked by the keyword list.' }),
   ),
   'https://knowyourmeme.com/editorials.rss': rss(
-    item({ guid: 'Editorial-9', title: 'Vote For The Meme Of The Month', link: 'https://knowyourmeme.com/editorials/poll/vote', date: 'Wed, 25 Nov 2026 13:17:50 -0500', body: 'Time to vote.' }),
+    item({ guid: 'Editorial-9', title: 'Vote For The Meme Of The Month', link: 'https://knowyourmeme.com/editorials/poll/vote', date: 'Wed, 25 Nov 2026 13:17:50 -0500', body: 'Time to vote.', img: 'https://i.kym-cdn.com/vote.jpg' }),
+    item({ guid: 'Editorial-7', title: 'A story without a picture', link: 'https://knowyourmeme.com/editorials/no-picture', date: 'Thu, 26 Nov 2026 10:00:00 -0500', body: 'Left out of the news tab.' }),
     item({ guid: 'Editorial-8', title: 'Not a Know Your Meme link', link: 'https://example.com/elsewhere', date: 'Wed, 25 Nov 2026 13:00:00 -0500', body: 'Dropped.' }),
   ),
   'https://knowyourmeme.com/memes.rss': '<html>oops, not a feed</html>',
@@ -43,13 +44,14 @@ async function start(kymNews) {
 
 test('kym rss parsing: entities, first paragraph, image, KYM links only', () => {
   const items = parseRss(FEEDS['https://knowyourmeme.com/newsfeed.rss'] + FEEDS['https://knowyourmeme.com/editorials.rss']);
-  assert.equal(items.length, 3); // the example.com link is dropped
+  assert.equal(items.length, 4); // the example.com link is dropped
   assert.equal(items[0].title, 'It\'s Been 16 Years Since "Man Of Culture"');
   assert.equal(items[0].summary, 'A look back & a laugh.');
   assert.deepEqual(items[0].body, ['A look back & a laugh.', 'Second paragraph.']);
   assert.equal(items[0].image, 'https://i.kym-cdn.com/a.jpg');
   assert.equal(items[0].publishedAt, '2026-11-29T05:07:49.000Z');
-  assert.equal(items[2].image, null);
+  assert.equal(items[2].image, 'https://i.kym-cdn.com/vote.jpg');
+  assert.equal(items[3].image, null);
 
   // Links inside the text don't leave stray spaces; block tags still separate words.
   const [linked] = parseRss(rss(item({ guid: 'g', title: 'T', link: 'https://knowyourmeme.com/x', date: 'Sun, 29 Nov 2026 00:00:00 -0500',
@@ -64,7 +66,8 @@ test('news: Know Your Meme stories, newest first, filtered, saved between reads'
     const body = await (await fetch(`${base}/news`)).json();
     assert.equal(calls.length, 3); // every feed read once; the broken one doesn't break the rest
     assert.equal(body.source, 'Know Your Meme');
-    assert.deepEqual(body.items.map((n) => n.id), ['post:2', 'Editorial-9']); // fetish story blocked
+    assert.deepEqual(body.items.map((n) => n.id), ['post:2', 'Editorial-9']); // fetish story blocked, picture-less story left out
+    assert.ok(body.items.every((n) => n.image));
     assert.equal(body.items[0].kind, 'news');
     assert.equal(body.items[1].kind, 'editorial');
     assert.ok(body.items[0].link.startsWith('https://knowyourmeme.com/'));

@@ -24,7 +24,10 @@ export function MemeNews() {
   const news = usePoll(() => api.news(40), 5 * 60_000)
   const [filter, setFilter] = useState('all')
   const [open, setOpen] = useState(null) // story shown in the popup
-  const items = news.data?.items.filter((n) => filter === 'all' || n.kind === filter)
+  // Stories whose picture failed to load are dropped too (the backend only sends ones with a picture).
+  const [broken, setBroken] = useState(() => new Set())
+  const dropBroken = (id) => setBroken((b) => new Set(b).add(id))
+  const items = news.data?.items.filter((n) => n.image && !broken.has(n.id) && (filter === 'all' || n.kind === filter))
 
   return (
     <div className="space-y-4">
@@ -63,7 +66,7 @@ export function MemeNews() {
       {items?.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2">
           {items.map((n, i) => (
-            <StoryCard key={n.id} n={n} lead={i === 0} onOpen={() => setOpen(n)} />
+            <StoryCard key={n.id} n={n} lead={i === 0} onOpen={() => setOpen(n)} onBroken={() => dropBroken(n.id)} />
           ))}
         </div>
       )}
@@ -100,7 +103,7 @@ function Meta({ n }) {
   )
 }
 
-function Thumb({ src, className }) {
+function Thumb({ src, className, onBroken }) {
   const [broken, setBroken] = useState(false)
   if (!src || broken) {
     return (
@@ -109,11 +112,11 @@ function Thumb({ src, className }) {
       </div>
     )
   }
-  return <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className={`object-cover ${className}`} />
+  return <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => (onBroken ? onBroken() : setBroken(true))} className={`object-cover ${className}`} />
 }
 
 // One story as a card. The whole card opens the popup; nothing here leaves the site.
-function StoryCard({ n, lead, onOpen }) {
+function StoryCard({ n, lead, onOpen, onBroken }) {
   return (
     <button
       type="button"
@@ -123,7 +126,7 @@ function StoryCard({ n, lead, onOpen }) {
         lead ? 'sm:col-span-2' : ''
       }`}
     >
-      <Thumb src={n.image} className={`w-full ${lead ? 'aspect-[2/1]' : 'aspect-video'}`} />
+      <Thumb src={n.image} onBroken={onBroken} className={`w-full ${lead ? 'aspect-[2/1]' : 'aspect-video'}`} />
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         <Meta n={n} />
         <h3 className={`mt-2 font-semibold leading-snug tracking-tight text-balance ${lead ? 'text-xl sm:text-2xl' : 'text-base'}`}>{n.title}</h3>

@@ -106,7 +106,7 @@ Signs out your other sessions; the one making the request stays logged in. → `
 Symbols are case-insensitive (`wifi` = `WIFI`). There are 63 seeded stocks (Wifi Reliability, Shark Panic Index, Goose Aggression Index, Brainrot Index and many more); `GET /stocks` lists them all, and they're defined in `backend/src/seed.js`.
 
 ### `GET /news?limit=30&kind=`
-Meme news from Know Your Meme's public RSS feeds, newest first (max 50). Not tied to the exchange. `kind` (optional) is `news` (the KYM newsfeed), `editorial` or `meme` (new entries in the meme database).
+Meme news from Know Your Meme's public RSS feeds, newest first (max 50). Not tied to the exchange. Only stories with a picture are returned, so `image` is always set. `kind` (optional) is `news` (the KYM newsfeed), `editorial` or `meme` (new entries in the meme database).
 
 The backend saves stories in the `kym_news` table as they appear (the feeds only list their latest few items) and re-reads the feeds at most every 20 minutes. A keyword blocklist hides NSFW and grim stories; with an `OPENAI_API_KEY` each new story's title and excerpt also go through OpenAI moderation once and stay hidden until they pass.
 ```json

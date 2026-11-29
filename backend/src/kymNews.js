@@ -123,8 +123,8 @@ export function createKymNews(db, { fetchFn = fetch, checkText = config.openaiAp
   const setStatus = db.prepare('UPDATE kym_news SET status = ? WHERE guid = ?');
   const shown = db.prepare(`
     SELECT guid, kind, title, link, summary, body, image, author, published_at FROM kym_news
-    WHERE status = 'ok' AND (? IS NULL OR kind = ?) ORDER BY published_at DESC LIMIT ?`);
-  const count = db.prepare("SELECT COUNT(*) AS n FROM kym_news WHERE status = 'ok'");
+    WHERE status = 'ok' AND image IS NOT NULL AND (? IS NULL OR kind = ?) ORDER BY published_at DESC LIMIT ?`); // stories without a picture aren't shown
+  const count = db.prepare("SELECT COUNT(*) AS n FROM kym_news WHERE status = 'ok' AND image IS NOT NULL");
 
   let lastRefresh = 0;
   let lastSuccess = null;
