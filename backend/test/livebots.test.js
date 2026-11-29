@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../src/db.js';
+import { seed } from '../src/seed.js';
+import { simulate, verifyMarket } from '../src/simulate.js';
+import { createLiveBots, rhythm } from '../src/livebots.js';
+
+// Drives the live bots with a fake clock from `from` for `seconds`.
+function run(live, from, seconds) {
+  const end = from + seconds * 1000;
+  for (let t = from; t < end; t = Math.min(live.nextAt(), end)) live.runDue(t);
+}
+
+test('live bots trade at the requested rate, through the real bookkeeping', () => {
+  const db = openDb(':memory:');
+  seed(db);
+  simulate(db, { bots: 300, days: 3, trades: 4_000, seed: 4 });
+  const before = db.prepare('SELECT MAX(id) AS id FROM trades').get().id;
+
+  const live = createLiveBots(db, { tps: 4, flat: true, seed: 9, log: () => {} });
+  run(live, Date.UTC(2026, 10, 30, 12), 30 * 60);
+
+  const trades = db.prepare('SELECT user_id, aura_amount, side FROM trades WHERE id > ?').all(before);
+  const target = 4 * 30 * 60;
+  assert.ok(Math.abs(trades.length - target) < target * 0.15, `${trades.length} trades, wanted about ${target}`);
+  assert.equal(live.stats.trades, trades.length);
+  assert.ok(live.stats.buys > trades.length * 0.25 && live.stats.sells > trades.length * 0.25, 'both buys and sells');
+  // Only bots trade, and lots of different ones.
+  const bots = new Set(db.prepare('SELECT id FROM users WHERE is_bot = 1').all().map((u) => u.id));
+  assert.ok(trades.every((t) => bots.has(t.user_id)));
+  assert.ok(new Set(trades.map((t) => t.user_id)).size > 100);
+  // People like round numbers.
+  // (A buy of "Â5,000 worth" costs a hair under 5,000: shares are rounded down to 4 decimals.)
+  const round = trades.filter((t) => t.side === 'buy' && /^(1|15|2|25|3|4|5|6|75|8)0+$/.test(String(Math.round(t.aura_amount))));
+  assert.ok(round.length > trades.length * 0.1, `only ${round.length} round buys`);
+  // Balances, holdings, pools and price history still agree with the trade log.
+  assert.deepEqual(verifyMarket(db), []);
+  // Prices follow each meme's fair price.
+  const m = live.market();
+  const ratios = m.map((s) => s.price / s.target).sort((a, b) => a - b);
+  const median = ratios[Math.floor(ratios.length / 2)];
+  assert.ok(median > 0.9 && median < 1.1, `median price / fair price ${median}`);
+});
+
+test('the daily rhythm averages out to the requested rate', () => {
+  let sum = 0;
+  const week = Date.UTC(2026, 10, 30);
+  for (let m = 0; m < 7 * 24 * 60; m++) sum += rhythm(week + m * 60_000);
+  assert.ok(Math.abs(sum / (7 * 24 * 60) - 1) < 0.01);
+  assert.ok(rhythm(Date.UTC(2026, 11, 2, 20)) > 1.5 * rhythm(Date.UTC(2026, 11, 2, 4)) * 3, 'evenings busier than nights');
+});
+
+test('live bots refuse to start without bots or with a silly rate', () => {
+  const db = openDb(':memory:');
+  seed(db);
+  assert.throws(() => createLiveBots(db, { tps: 1, log: () => {} }), /no bots/);
+  assert.throws(() => createLiveBots(db, { tps: 0, log: () => {} }), /tps/);
+});

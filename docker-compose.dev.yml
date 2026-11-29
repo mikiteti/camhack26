@@ -25,6 +25,22 @@ services:
       # Keep the container's node_modules separate from your Mac's copy.
       - backend-node-modules:/app/node_modules
 
+  # Live bots, off unless asked for:  BOT_TPS=1 docker compose -f docker-compose.dev.yml --profile bots up bots
+  bots:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm run bots"
+    profiles: ["bots"]
+    environment:
+      DB_PATH: /app/data/exchange.db
+      BOT_TPS: ${BOT_TPS:-0.2}
+      BOT_FLAT: ${BOT_FLAT:-false}
+    volumes:
+      - ./backend:/app
+      - backend-node-modules:/app/node_modules
+    depends_on:
+      - backend
+
   frontend:
     image: node:22-alpine
     working_dir: /app

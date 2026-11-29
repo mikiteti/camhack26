@@ -52,6 +52,35 @@ It runs in one transaction (about 25 seconds with the defaults), so a running se
 
 `--advance N` (`src/advance.js`) answers "what happens to our stocks over the next N days?" on an existing market. Every timestamp (trades, price history, holdings, accounts, friends, messages, game days) moves N days back; login sessions don't. Then the existing bots trade from N days ago until now at the market's recent pace, starting from today's pools and balances. Each stock's fair price wanders around its aura rating with its own volatility, hype spikes, panic sells and a market-wide mood. Real players don't trade, so their holdings just ride along, and the run prints each real player's net worth before and after. It's random each run unless you pass `--seed`, and it's checked for consistency at the end.
 
+## Live bots (real-time trading)
+
+`src/livebots.js` keeps the existing bots trading in real time, next to real players, for as long as it runs. You choose how many trades per second all the bots make together; it's the daily average, so evenings are busier and nights quieter (add `--flat` for the same rate all day). For scale, 0.1/s is about the pace of the busiest stretches of the simulated history, and 1/s is 86,400 trades a day.
+
+```bash
+# from backend/, against the same database as the server (DB_PATH)
+npm run bots -- --tps 0.5           # or: BOT_TPS=0.5 npm run bots
+npm run bots -- --tps 2 --flat      # 2 trades a second, around the clock
+npm run bots -- --tps 0.5 --verbose # log every trade
+npm run bots -- --help
+
+# production Docker stack (from the repo root): runs next to the backend on the same volume
+BOT_TPS=0.5 docker compose --profile bots up -d bots
+docker compose logs -f bots         # a summary line every minute
+docker compose stop bots            # stop trading (it restarts with the server otherwise)
+```
+
+To change the rate, run the `up -d bots` line again with a new `BOT_TPS`. It needs bots to exist, so run `npm run simulate` once first.
+
+How the bots act like people:
+
+- They trade in sessions: a bot opens the app, looks around for a few seconds, makes one to a handful of trades with thinking time in between (usually 5 to 60 seconds), then goes away. About `tps x 20` bots are online at any moment.
+- Each bot keeps the same personality across restarts (it comes from the bot's id): how often it trades (some lurkers barely do), how big it goes (a few whales), two to five favourite memes, paper hands that panic-sell in a dip, and a style: buying what looks cheap, chasing what's moving, or just yoloing.
+- They look at their own bags, their favourites, or whatever is buzzing, and buy or sell from there. Broke bots sell more, flush ones buy more.
+- Round amounts: "Â5,000 worth", "sell half", "sell 50".
+- Each meme's fair price wanders around its aura rating with hype spikes, panic sells and market-wide crashes and rallies arriving at random, and bots trade towards it, so prices keep moving without running away. Player-listed memes start with their current price as their fair price.
+
+Every bot trade goes through the same code as a player's trade (`src/trade.js`) in its own short transaction, re-reading the pool and the bot's balance first, so it's safe to run while the server is live and players are trading. Bot trades are real trades with real timestamps, so they show up in charts, news, the leaderboard (with `?bots=1`) and `npm run simulate -- --verify` stays clean. If bots skip trades (say, a broke bot), the rate quietly nudges itself back to the target.
+
 ## Tables
 
 | table | what it holds |
