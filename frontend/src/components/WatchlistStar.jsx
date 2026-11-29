@@ -30,3 +30,26 @@ export function WatchlistStar({ symbol, className = '', tabIndex }) {
     </button>
   )
 }
+
+// The same star for traders: players and bots alike. Hidden on your own name.
+export function TraderWatchStar({ username, size = 16, className = '' }) {
+  const { user, traderWatchlist, toggleTraderWatchlist, traderWatchlistBusy } = useStore()
+  if (user && user.username.toLowerCase() === username.toLowerCase()) return null
+  const watched = traderWatchlist.has(username.toLowerCase())
+  const label = watched ? `Remove @${username} from your watchlist` : `Add @${username} to your watchlist`
+  const Icon = watched ? IconStarFilled : IconStar
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={watched}
+      title={label}
+      disabled={traderWatchlistBusy}
+      onClick={() => toggleTraderWatchlist(username)}
+      className={`inline-grid shrink-0 cursor-pointer place-items-center align-middle transition disabled:cursor-wait ${watched ? 'text-accent' : 'text-ink-600 hover:text-ink-300'} ${className}`}
+    >
+      <Icon size={size} aria-hidden="true" />
+    </button>
+  )
+}

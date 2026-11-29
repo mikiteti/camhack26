@@ -1,7 +1,8 @@
-import { StockNameWithStar } from '../components/WatchlistStar.jsx'
+import { StockNameWithStar, TraderWatchStar } from '../components/WatchlistStar.jsx'
 // Leaderboard: every trader ranked by a metric you pick (net worth, 24h / 7d gains, return,
 // trades, volume, best pick). Simulated traders are hidden unless you switch them on.
-import { IconArrowDown, IconArrowUp, IconRobot, IconSearch, IconTrophy, IconX } from '@tabler/icons-react'
+// The Watchlist switch narrows it to the traders you starred, players and bots alike.
+import { IconArrowDown, IconArrowUp, IconRobot, IconSearch, IconStar, IconStarFilled, IconTrophy, IconX } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtCompact, fmtPct, fmtSigned } from '../lib/format.js'
@@ -41,8 +42,9 @@ function useStoredState(key, initial) {
 }
 
 export function LeaderboardPage() {
-  const { user } = useStore()
+  const { user, openAuth, traderWatchlist } = useStore()
   const [sort, setSort] = useStoredState('lb.sort', 'netWorth')
+  const [watching, setWatching] = useStoredState('lb.watching', false)
   const [asc, setAsc] = useState(false)
   const [bots, setBots] = useStoredState('lb.bots', false)
   const [limit, setLimit] = useState(PAGE)
@@ -56,9 +58,13 @@ export function LeaderboardPage() {
     return () => clearTimeout(t)
   }, [search])
 
-  const params = `sort=${sort}&order=${asc ? 'asc' : 'desc'}&bots=${bots ? 1 : 0}&limit=${limit}${q ? `&q=${encodeURIComponent(q)}` : ''}`
-  const lb = usePoll(() => api.leaderboard(params), 30000, [params, user?.id], { keepPrevious: true })
-  const rows = lb.data?.leaderboard
+  const params = `sort=${sort}&order=${asc ? 'asc' : 'desc'}&bots=${bots ? 1 : 0}&limit=${limit}${watching ? '&watching=1' : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`
+  // In the watchlist view, starring or unstarring someone reloads it, and an unstarred trader
+  // leaves the table straight away.
+  const watchKey = watching ? [...traderWatchlist].sort().join(',') : ''
+  const lb = usePoll(() => api.leaderboard(params), 30000, [params, user?.id, watchKey], { keepPrevious: true })
+  const listed = lb.data?.leaderboard
+  const rows = listed && lb.data.watching ? listed.filter((u) => traderWatchlist.has(u.username.toLowerCase())) : listed
   const me = lb.data?.me
 
   const pickSort = (id) => {
@@ -82,6 +88,21 @@ export function LeaderboardPage() {
             Who has the most aura, and who is gaining it fastest. New traders start with Â10,000.
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-4">
+        <button
+          type="button"
+          aria-pressed={watching}
+          onClick={() => {
+            setWatching(!watching)
+            setLimit(PAGE)
+          }}
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm transition ${
+            watching ? 'bg-ink-100 font-medium text-ink-950' : 'bg-ink-800 text-ink-300 ring-1 ring-ink-700 hover:text-ink-100'
+          }`}
+        >
+          {watching ? <IconStarFilled size={14} /> : <IconStar size={14} />}
+          Watchlist
+        </button>
         <label className="flex cursor-pointer select-none items-center gap-2 text-sm text-ink-300">
           <IconRobot size={16} />
           Show bots
@@ -99,6 +120,7 @@ export function LeaderboardPage() {
             />
           </button>
         </label>
+        </div>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -139,7 +161,7 @@ export function LeaderboardPage() {
         </div>
       </div>
 
-      {me && !q && <MyRank me={me} sort={sort} total={lb.data.total} />}
+      {me && !q && !watching && <MyRank me={me} sort={sort} total={lb.data.total} />}
 
       {lb.error && !rows && <ErrorNote>Couldn’t load the leaderboard: {lb.error.message}</ErrorNote>}
 
@@ -172,7 +194,18 @@ export function LeaderboardPage() {
               {rows && rows.length === 0 && (
                 <tr className="border-t border-ink-800">
                   <td colSpan={9} className="px-5 py-10 text-center text-ink-400">
-                    {q
+                    {watching && !user ? (
+                      <>
+                        <button onClick={() => openAuth('login')} className="cursor-pointer font-medium text-accent hover:underline">
+                          Log in
+                        </button>{' '}
+                        to keep a watchlist of traders.
+                      </>
+                    ) : watching && q ? (
+                      <>No one on your watchlist matches “{q}”.</>
+                    ) : watching ? (
+                      <>Select the <IconStar size={14} className="inline -mt-0.5" /> next to a trader to add them to your watchlist. Bots count too.</>
+                    ) : q
                       ? <>No traders match “{q}”.{!bots && ' Switch on bots to search them too.'}</>
                       : <>No traders yet. {!bots && 'Switch on bots to see the simulated market.'}</>}
                   </td>
@@ -184,7 +217,9 @@ export function LeaderboardPage() {
         {rows && (
           <div className="flex items-center justify-between gap-3 border-t border-ink-800 px-4 py-3 text-xs text-ink-400 sm:px-5">
             <span>
-              Showing {rows.length} of {lb.data.total} {q ? `traders matching “${q}”` : 'traders'}{lb.data.bots ? ' (bots included)' : ''}
+              {lb.data.watching
+                ? <>Showing {rows.length} {rows.length === 1 ? 'trader' : 'traders'} on your watchlist{q ? ` matching “${q}”` : ''}</>
+                : <>Showing {rows.length} of {lb.data.total} {q ? `traders matching “${q}”` : 'traders'}{lb.data.bots ? ' (bots included)' : ''}</>}
             </span>
             {rows.length < lb.data.total && limit < MAX && (
               <Button variant="secondary" className="px-4 py-1.5 text-xs" onClick={() => setLimit((l) => Math.min(l + PAGE, MAX))}>
@@ -255,6 +290,7 @@ function Trader({ u }) {
       </a>
       {u.isMe && <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-ink-950">YOU</span>}
       {u.isBot && <IconRobot size={14} className="shrink-0 text-ink-400" aria-label="bot" />}
+      {!u.isMe && <TraderWatchStar username={u.username} />}
     </span>
   )
 }

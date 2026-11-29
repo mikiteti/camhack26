@@ -190,6 +190,15 @@ CREATE TABLE IF NOT EXISTS watchlist (
   PRIMARY KEY (user_id, stock_id)
 );
 
+-- Each account's trader watchlist: other players and bots they follow on the leaderboard.
+CREATE TABLE IF NOT EXISTS trader_watchlist (
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  trader_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  added_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, trader_id),
+  CHECK (user_id <> trader_id)
+);
+
 -- Meme news saved from Know Your Meme's RSS feeds (kymNews.js). status: 'ok' shown,
 -- 'pending' waiting for the content check, 'hidden' blocked by it.
 CREATE TABLE IF NOT EXISTS kym_news (

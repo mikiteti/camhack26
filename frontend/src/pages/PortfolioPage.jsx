@@ -1,4 +1,4 @@
-import { StockNameWithStar } from '../components/WatchlistStar.jsx'
+import { StockNameWithStar, TraderWatchStar } from '../components/WatchlistStar.jsx'
 // #4 Portfolio, top to bottom:
 //   1. Your holdings (title, rank, today's card)
 //   2. Liquid aura (spendable balance)
@@ -156,6 +156,7 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
           <h1 className="flex items-center gap-2 text-3xl font-semibold tracking-tight">
             {own ? 'Your holdings' : displayName || `@${username}`}
             {isBot && <IconRobot size={24} className="text-ink-400" aria-label="bot" />}
+            {!own && username && <TraderWatchStar username={username} size={22} />}
           </h1>
           <RankBadge rank={rankFor(rankStats)} />
         </div>
