@@ -145,6 +145,7 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
   const totalCost = holdings.reduce((sum, h) => sum + h.avgCost * h.shares, 0)
   const profitPct = totalCost ? (totalProfit / totalCost) * 100 : 0
   const pnl = p ? p.netWorth - p.startingAura : 0
+  const hasShorts = Math.abs(p?.shortValue ?? 0) >= 0.005
   const best = holdings.length ? holdings.reduce((a, b) => (b.pct > a.pct ? b : a)) : null
   const worst = holdings.length ? holdings.reduce((a, b) => (b.pct < a.pct ? b : a)) : null
   const lowAura = p && p.aura < LOW_AURA
@@ -221,23 +222,25 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
           hint={own ? 'If you sold everything now' : 'If they sold everything now'}
           loading={!p}
         >
-          <div className="num text-4xl font-bold tracking-tight text-aura sm:text-5xl lg:text-3xl xl:text-[2.6rem]">{p && fmtAura(p.netWorth)}</div>
+          {/* Same size and line count as Holdings if sold, so this card doesn't make the row taller. */}
+          <div className="num text-4xl font-bold tracking-tight text-aura sm:text-5xl lg:text-3xl xl:text-4xl">{p && fmtAura(p.netWorth)}</div>
           {p && (
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm" title={`Since the ${fmtAura(p.startingAura)} starting aura`}>
               <span className={`num font-medium ${textFor(pnl)}`}>{fmtSigned(pnl)}</span>
               <Change pct={p.startingAura ? (pnl / p.startingAura) * 100 : 0} chip />
-              <span className="text-ink-400">vs {fmtAura(p.startingAura)} start</span>
             </div>
           )}
           {p && (
-            <div className="mt-3 border-t border-accent/20 pt-3 text-xs text-ink-400">
-              <span className="num">{fmtAura(p.aura)}</span> liquid + <span className="num">{fmtAura(p.holdingsValue)}</span> holdings
-              {Math.abs(p.shortValue ?? 0) >= 0.005 && (
+            <div
+              className="mt-1 truncate text-xs text-ink-400"
+              title={`${fmtAura(p.aura)} liquid + ${fmtAura(p.holdingsValue)} holdings${hasShorts ? ` + ${fmtAura(p.shortValue)} from closing shorts` : ''} = ${fmtAura(p.netWorth)}`}
+            >
+              = <span className="num">{fmtCompact(p.aura)}</span> liquid + <span className="num">{fmtCompact(p.holdingsValue)}</span> holdings
+              {hasShorts && (
                 <>
-                  {' '}+ <span className="num">{fmtAura(p.shortValue)}</span> from closing shorts
+                  {' '}+ <span className="num">{fmtCompact(p.shortValue)}</span> shorts
                 </>
-              )}{' '}
-              = <span className="num font-medium text-ink-100">{fmtAura(p.netWorth)}</span> in aura
+              )}
             </div>
           )}
         </BigStat>
