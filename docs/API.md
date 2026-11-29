@@ -73,6 +73,7 @@ Errors always look like `{ "error": "human readable message" }`.
 | GET | `/game/quiz` | 🔒 | 10 random Brainrot Test questions |
 | POST | `/game/quiz` | 🔒 | Submit answers, get your Brainrot score |
 | GET | `/game/age` | 🔒 | Your Meme Age: how trendy your holdings are (just for fun) |
+| GET | `/users/:username/age` | | Anyone's Meme Age, same shape as `/game/age` |
 | POST | `/game/daily` | 🔒 | Claim today's reward (streak, XP, aura) |
 | GET | `/game/quests` | 🔒 | Today's three quests with progress |
 | POST | `/game/quests/:id/claim` | 🔒 | Claim a finished quest's XP |
@@ -405,6 +406,7 @@ Leave out `user` for your own; friends only otherwise (`403`).
 Titles: 0–19 Touch-Grass Certified · 20–39 Casual Scroller · 40–59 Chronically Online · 60–79 Brainrot Enjoyer · 80–100 Terminally Brainrotted.
 
 ### `GET /game/age`
+Anyone's Meme Age is public too: `GET /users/:username/age` → `{ "username": "bob", "age": { ...same as below } }` (404 for an unknown user). It's shown on every portfolio.
 **Meme Age** is a just-for-fun stat: how good a trader you are. Good traders are young, bad ones are boomers. It doesn't change any rewards.
 Your trading return = (aura from sells + what your holdings would sell for now − aura spent on buys) ÷ aura spent on buys.
 Holdings count at their liquidation value (fee and slippage included), and daily rewards don't count.

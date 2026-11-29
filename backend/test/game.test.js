@@ -151,6 +151,19 @@ test('buying alone never makes you young: a fresh buy is a small loss, and age n
   assert.deepEqual((await api('GET', '/game/profile')).body.profile.age, { years: age.years, returnPct: age.returnPct });
 });
 
+test('anyone can see anyone’s Meme Age on their portfolio, logged in or not', async () => {
+  const api = await user('agepub');
+  await api('POST', '/stocks/GRSS/buy', { aura: 5_000 });
+  const own = (await api('GET', '/game/age')).body.age;
+  const anon = client();
+  const seen = (await anon('GET', '/users/AGEPUB/age')).body;
+  assert.equal(seen.username, 'agepub');
+  assert.equal(seen.age.years, own.years);
+  assert.equal(seen.age.returnPct, own.returnPct);
+  assert.equal(seen.age.holdings[0].symbol, 'GRSS');
+  assert.equal((await anon('GET', '/users/nobody_like_this/age')).status, 404);
+});
+
 test('a winning trader is 16 and a losing one is a boomer', () => {
   const db = openDb(':memory:');
   seed(db);

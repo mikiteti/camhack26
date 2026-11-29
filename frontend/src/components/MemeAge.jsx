@@ -10,8 +10,14 @@ import { href, usePoll } from '../lib/hooks.js'
 import { fmtSigned } from '../lib/format.js'
 import { Card, Change, MemeAvatar, Quip, Skeleton, textFor } from './ui.jsx'
 
-export function MemeAgeCard({ refreshKey }) {
-  const { data: age, error, refresh } = usePoll(() => api.memeAge().then((d) => d.age), 20000)
+// `username` shows someone else's (GET /api/users/:username/age); without it, your own.
+export function MemeAgeCard({ refreshKey, username }) {
+  const { data: age, error, refresh } = usePoll(
+    () => (username ? api.userAge(username) : api.memeAge()).then((d) => d.age),
+    20000,
+    [username],
+  )
+  const whose = username ? 'their' : 'your'
   // Refresh in place when your holdings change, instead of blanking the card.
   useEffect(() => {
     refresh()
@@ -70,21 +76,21 @@ export function MemeAgeCard({ refreshKey }) {
             </div>
           </div>
 
-          <Quip className="mt-3 block text-sm">{ageQuip(years)}</Quip>
+          <Quip className="mt-3 block text-sm">{years == null && username ? 'No trades yet, so no age.' : ageQuip(years)}</Quip>
         </div>
 
         {/* how each holding is doing + today's risers */}
         <div className="space-y-4">
           {age.holdings.length > 0 && (
             <div>
-              <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-ink-400">Your holdings</div>
+              <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-ink-400">{username ? 'Their' : 'Your'} holdings</div>
               <ul className="space-y-1.5">
                 {age.holdings.slice(0, 4).map((h) => (
                   <li key={h.symbol} className="flex items-center gap-2.5 text-sm">
                     <StockNameWithStar symbol={h.symbol} className="w-20 shrink-0 font-medium">
                       <a href={href.stock(h.symbol)} className="hover:underline">{h.symbol}</a>
                     </StockNameWithStar>
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-800" title={`${Math.round(h.weight * 100)}% of your holdings`}>
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-800" title={`${Math.round(h.weight * 100)}% of ${whose} holdings`}>
                       <div className="h-full rounded-full bg-meme-yellow" style={{ width: `${h.weight * 100}%` }} />
                     </div>
                     <span className="num w-10 shrink-0 text-right text-xs text-ink-400">{Math.round(h.weight * 100)}%</span>
@@ -92,7 +98,7 @@ export function MemeAgeCard({ refreshKey }) {
                   </li>
                 ))}
               </ul>
-              <div className="mt-1 text-[10px] text-ink-400">bar = share of your holdings · gain if you sold now, fees included</div>
+              <div className="mt-1 text-[10px] text-ink-400">bar = share of {whose} holdings · gain if sold now, fees included</div>
             </div>
           )}
           <div>

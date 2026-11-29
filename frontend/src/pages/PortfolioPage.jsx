@@ -5,7 +5,7 @@ import { StockNameWithStar, TraderWatchStar } from '../components/WatchlistStar.
 //   3. Holdings value (with unrealised P&L)
 //      + Net worth: liquid aura + holdings at market price (plus open shorts), with the sell-everything value under it
 //   4. Diversity line (how the value is spread across stocks)
-//      + Meme Age (how on-trend your holdings are; just for fun)
+//      + Meme Age (how good a trader they are; just for fun; shown on everyone's portfolio)
 //   5. Your bought stocks (holding cards, sortable)
 //   6. Badges
 //   then recent trades at the bottom. Other people's portfolios (#/user/<name>) use the same view. Friends live on their own page (#/friends).
@@ -267,7 +267,7 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
       )}
 
       {/* Meme Age add-on */}
-      {own && p && <MemeAgeCard refreshKey={p.aura} />}
+      {p && <MemeAgeCard refreshKey={p.aura} username={own ? undefined : username} />}
 
       {/* 5. Your bought stocks */}
       <section>
