@@ -6,7 +6,7 @@
 // rebuilt from the price at the time with today's k, the same way the leaderboard does it, and
 // the last point is today's exact net worth, so the chart always ends where the header does.
 import { config } from './config.js';
-import { liquidationValue } from './amm.js';
+import { liquidationValue, spotPrice } from './amm.js';
 import { priceIndex } from './prices.js';
 import { replayShortEvent, shortEquity, shortEvents } from './shorts.js';
 
@@ -99,3 +99,60 @@ export function netWorthHistory(db, userId, range = '24h') {
 }
 
 const total = (n) => Math.round(n * 100) / 100;
+
+// What the last 24 hours did to a user's money ("today" on the portfolio cards and the trader card).
+// Trade-aware, so buying or selling isn't counted as a gain: for each stock, the value now is compared
+// with the shares held 24h ago (at the price then) plus the aura put in since (buys minus sells).
+//   holdings: change in "holdings if sold" (sell values, fee and slippage included)
+//   worth:    change in net worth at market prices (liquid aura + holdings at their price + shorts).
+//             Holdings count at market price here; shorts and any rewards come from the 24h net
+//             worth history, which the chart uses too.
+// Each has { abs, pct }, pct relative to the value 24h ago plus what was put in.
+export function dayChange(db, userId) {
+  const user = db.prepare('SELECT created_at FROM users WHERE id = ?').get(userId);
+  if (!user) return null;
+  const now = Date.now();
+  const start = Math.min(now - 1000, Math.max(now - RANGES['24h'], toMs(user.created_at)));
+  const held = new Map(
+    db.prepare('SELECT stock_id, shares FROM holdings WHERE user_id = ? AND shares > 0').all(userId).map((h) => [h.stock_id, h.shares]),
+  );
+  // Net shares bought and net aura spent per stock since then.
+  const flows = new Map();
+  for (const t of db
+    .prepare(`SELECT stock_id, SUM(CASE WHEN side = 'buy' THEN shares ELSE -shares END) AS shares,
+                     SUM(CASE WHEN side = 'buy' THEN aura_amount ELSE -aura_amount END) AS aura
+              FROM trades WHERE user_id = ? AND created_at >= ? GROUP BY stock_id`)
+    .all(userId, toSql(start).slice(0, 19))) {
+    flows.set(t.stock_id, t);
+  }
+  const prices = priceIndex(db);
+  const getStock = db.prepare('SELECT id, starting_price, aura_reserve, share_reserve FROM stocks WHERE id = ?');
+  const sum = { sellNow: 0, sellThen: 0, marketNow: 0, marketThen: 0 };
+  for (const id of new Set([...held.keys(), ...flows.keys()])) {
+    const s = getStock.get(id);
+    const sharesNow = held.get(id) ?? 0;
+    const flow = flows.get(id) ?? { shares: 0, aura: 0 };
+    const sharesThen = Math.max(0, sharesNow - flow.shares);
+    // Pool then: today's k at the price then, as the leaderboard and the chart do it.
+    const k = s.aura_reserve * s.share_reserve;
+    const priceThen = prices.priceAt(id, start - 1, s.starting_price);
+    const poolThen = { aura_reserve: Math.sqrt(k * priceThen), share_reserve: Math.sqrt(k / priceThen) };
+    if (sharesNow > 1e-9) {
+      sum.sellNow += liquidationValue(s, sharesNow, config.tradeFee);
+      sum.marketNow += spotPrice(s) * sharesNow;
+    }
+    sum.sellThen += (sharesThen > 1e-9 ? liquidationValue(poolThen, sharesThen, config.tradeFee) : 0) + flow.aura;
+    sum.marketThen += sharesThen * priceThen + flow.aura;
+  }
+  const history = netWorthHistory(db, userId, '24h');
+  const worthChange = history.length > 1 ? history.at(-1).value - history[0].value : 0;
+  const other = worthChange - (sum.sellNow - sum.sellThen); // shorts, rewards: everything but holdings
+  const holdingsAbs = sum.sellNow - sum.sellThen;
+  const worthAbs = sum.marketNow - sum.marketThen + other;
+  const worthThen = (history[0]?.value ?? 0) - sum.sellThen + sum.marketThen; // net worth then, holdings at market price
+  const pct = (abs, base) => (base > 0 ? (abs / base) * 100 : 0);
+  return {
+    holdings: { abs: total(holdingsAbs), pct: total(pct(holdingsAbs, sum.sellThen)) },
+    worth: { abs: total(worthAbs), pct: total(pct(worthAbs, worthThen)) },
+  };
+}

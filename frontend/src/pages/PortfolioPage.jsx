@@ -142,14 +142,13 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
   }))
   holdings.sort(SORTS.find((s) => s.id === sort).fn)
 
-  const totalProfit = holdings.reduce((sum, h) => sum + h.profit, 0)
   const totalCost = holdings.reduce((sum, h) => sum + h.avgCost * h.shares, 0)
-  const profitPct = totalCost ? (totalProfit / totalCost) * 100 : 0
-  const pnl = p ? p.netWorth - p.startingAura : 0
   const hasShorts = Math.abs(p?.shortValue ?? 0) >= 0.005
   // Net worth at market prices; p.netWorth (the sell-everything value) is shown under it.
   const worth = marketWorth(p)
-  const marketPnl = p ? worth - p.startingAura : 0
+  // Under both cards: what happened in the last 24 hours (price moves and today's trades), not since
+  // the account started. Worked out on the server, which has the price and trade history.
+  const today = usePoll(() => (username ? api.userToday(username) : Promise.resolve(null)), 15000, [username, p?.aura], { keepPrevious: true }).data
   const best = holdings.length ? holdings.reduce((a, b) => (b.pct > a.pct ? b : a)) : null
   const worst = holdings.length ? holdings.reduce((a, b) => (b.pct < a.pct ? b : a)) : null
   const lowAura = p && p.aura < LOW_AURA
@@ -207,9 +206,10 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
           <div className="num text-4xl font-semibold tracking-tight sm:text-5xl lg:text-3xl xl:text-4xl">{p && fmtAura(p.holdingsValue)}</div>
           {totalCost > 0 && (
             <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-              <span className={`num font-medium ${textFor(totalProfit)}`}>{fmtSigned(totalProfit)}</span>
-              <Change pct={profitPct} chip />
-              <Quip className="text-sm">{pnlQuip(profitPct)}</Quip>
+              <span className={`num font-medium ${textFor(today?.holdings.abs)}`} title="Change in the last 24 hours">{fmtSigned(today?.holdings.abs ?? 0)}</span>
+              <Change pct={today?.holdings.pct ?? 0} chip />
+              <span className="text-ink-400">today</span>
+              <Quip className="text-sm">{pnlQuip(today?.holdings.pct ?? 0)}</Quip>
             </div>
           )}
         </BigStat>
@@ -229,9 +229,10 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
           {/* Same size and line count as Holdings if sold, so this card doesn't make the row taller. */}
           <div className="num text-4xl font-bold tracking-tight text-aura sm:text-5xl lg:text-3xl xl:text-4xl">{p && fmtAura(worth)}</div>
           {p && (
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm" title={`Since the ${fmtAura(p.startingAura)} starting aura`}>
-              <span className={`num font-medium ${textFor(marketPnl)}`}>{fmtSigned(marketPnl)}</span>
-              <Change pct={p.startingAura ? (marketPnl / p.startingAura) * 100 : 0} chip />
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm" title="Change in the last 24 hours">
+              <span className={`num font-medium ${textFor(today?.worth.abs)}`}>{fmtSigned(today?.worth.abs ?? 0)}</span>
+              <Change pct={today?.worth.pct ?? 0} chip />
+              <span className="text-ink-400">today</span>
             </div>
           )}
           {p && (

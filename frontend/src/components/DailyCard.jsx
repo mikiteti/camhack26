@@ -5,6 +5,7 @@ import { api } from '../lib/api.js'
 import { pnlQuip, rankFor } from '../lib/fun.js'
 import { fmtAura, fmtPct, fmtSigned } from '../lib/format.js'
 import { Button } from './ui.jsx'
+import { marketWorth } from '../lib/networth.js'
 
 const W = 1200
 const H = 675
@@ -31,7 +32,7 @@ function isToday(sqliteTime) {
   return new Date(sqliteTime.replace(' ', 'T') + 'Z').toDateString() === new Date().toDateString()
 }
 
-async function draw({ user, me, portfolio, trades, unlocked }) {
+async function draw({ user, me, portfolio, trades, unlocked, day24 }) {
   await document.fonts?.ready
   const canvas = document.createElement('canvas')
   canvas.width = W
@@ -48,8 +49,11 @@ async function draw({ user, me, portfolio, trades, unlocked }) {
   for (let x = 0; x <= W; x += 48) (g.beginPath(), g.moveTo(x, 0), g.lineTo(x, H), g.stroke())
   for (let y = 0; y <= H; y += 48) (g.beginPath(), g.moveTo(0, y), g.lineTo(W, y), g.stroke())
 
-  const pnl = portfolio.netWorth - portfolio.startingAura
-  const pnlPct = (pnl / portfolio.startingAura) * 100
+  // Net worth at market prices, and what the last 24 hours did to it (same as the portfolio page).
+  const worth = marketWorth(portfolio)
+  const day = day24?.worth ?? { abs: 0, pct: 0 }
+  const pnl = day.abs
+  const pnlPct = day.pct
   const rank = rankFor(me)
   const today = trades.filter((t) => isToday(t.created_at))
   const holdings = portfolio.holdings.map((h) => ({ ...h, pct: h.avgCost ? ((h.price - h.avgCost) / h.avgCost) * 100 : 0 }))
@@ -88,10 +92,10 @@ async function draw({ user, me, portfolio, trades, unlocked }) {
   g.fillText('NET WORTH', 64, 320)
   g.fillStyle = C.text
   g.font = `600 84px ${mono}`
-  g.fillText(fmtAura(portfolio.netWorth), 64, 405)
+  g.fillText(fmtAura(worth), 64, 405)
   g.fillStyle = pnl >= 0 ? C.up : C.down
   g.font = `600 30px ${mono}`
-  g.fillText(`${fmtSigned(pnl)} (${fmtPct(pnlPct)})`, 64, 452)
+  g.fillText(`${fmtSigned(pnl)} (${fmtPct(pnlPct)}) today`, 64, 452)
   g.font = `italic 500 28px ${sans}`
   const quip = `"${pnlQuip(pnlPct)}"`
   g.fillStyle = '#ffd23f'
@@ -136,9 +140,9 @@ export function DailyCard({ user, me, portfolio, onClose }) {
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([api.trades(200), api.achievements()])
-      .then(([t, a]) =>
-        draw({ user, me, portfolio, trades: t.trades, unlocked: a.achievements.filter((x) => x.unlocked).length }),
+    Promise.all([api.trades(200), api.achievements(), api.userToday(user.username)])
+      .then(([t, a, day24]) =>
+        draw({ user, me, portfolio, trades: t.trades, unlocked: a.achievements.filter((x) => x.unlocked).length, day24 }),
       )
       .then((u) => !cancelled && setUrl(u))
       .catch((e) => !cancelled && setError(e.message))

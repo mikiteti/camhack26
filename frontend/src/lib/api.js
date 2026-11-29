@@ -76,6 +76,7 @@ export const api = {
   leaderboard: (query = '') => request(`/leaderboard?${query}`),
   user: (username) => request(`/users/${encodeURIComponent(username)}`),
   userAge: (username) => request(`/users/${encodeURIComponent(username)}/age`),
+  userToday: (username) => request(`/users/${encodeURIComponent(username)}/today`),
   netWorthHistory: (username, range = '24h') => request(`/users/${encodeURIComponent(username)}/networth?range=${range}`),
 
   // friends & social (see docs/API.md "Friends & social")
