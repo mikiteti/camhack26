@@ -88,21 +88,6 @@ export function LeaderboardPage() {
             Who has the most aura, and who is gaining it fastest. New traders start with Â10,000.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-4">
-        <button
-          type="button"
-          aria-pressed={watching}
-          onClick={() => {
-            setWatching(!watching)
-            setLimit(PAGE)
-          }}
-          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm transition ${
-            watching ? 'bg-ink-100 font-medium text-ink-950' : 'bg-ink-800 text-ink-300 ring-1 ring-ink-700 hover:text-ink-100'
-          }`}
-        >
-          {watching ? <IconStarFilled size={14} /> : <IconStar size={14} />}
-          Watchlist
-        </button>
         <label className="flex cursor-pointer select-none items-center gap-2 text-sm text-ink-300">
           <IconRobot size={16} />
           Show bots
@@ -120,7 +105,6 @@ export function LeaderboardPage() {
             />
           </button>
         </label>
-        </div>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -137,6 +121,21 @@ export function LeaderboardPage() {
               {sort === s.id && (asc ? <IconArrowUp size={13} /> : <IconArrowDown size={13} />)}
             </button>
           ))}
+          {/* Like the Watchlist tab on the market list: the last pill in the row. */}
+          <button
+            type="button"
+            aria-pressed={watching}
+            onClick={() => {
+              setWatching(!watching)
+              setLimit(PAGE)
+            }}
+            className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-sm transition ${
+              watching ? 'bg-accent text-ink-950 font-medium' : 'bg-ink-900 text-ink-300 ring-1 ring-ink-700 hover:text-ink-100'
+            }`}
+          >
+            <IconStarFilled size={14} />
+            Watchlist
+          </button>
         </div>
         <div className="relative sm:w-64 sm:shrink-0">
           <IconSearch size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
