@@ -5,7 +5,6 @@ import { cachedHistory } from '../lib/api.js'
 import { fmtCompact, fmtPrice } from '../lib/format.js'
 import { href, useFlash, usePoll } from '../lib/hooks.js'
 import { headlines } from '../lib/fun.js'
-import { memeLook } from '../lib/memes.js'
 import { Sparkline, withNow } from './charts.jsx'
 import { Card, Change, MemeAvatar, MemeIcon, SectionTitle, Skeleton } from './ui.jsx'
 
@@ -171,13 +170,12 @@ export function FeaturedCarousel({ stocks }) {
     // up with the page content. pt-2/-mt-2 leaves room so the hover lift isn't clipped.
     <div className="-mt-2 mx-[calc(-1*var(--inset))] flex snap-x gap-3 overflow-x-auto px-[var(--inset)] pb-2 pt-2 [--inset:1rem] [scroll-padding-inline:var(--inset)] [scrollbar-width:none] sm:[--inset:max(1.5rem,calc((100vw_-_72rem)/2_+_1.5rem))]">
       {featured.map((s) => {
-        const look = memeLook(s.symbol)
+        // Every card the same colour; only the meme's picture and the change chip differ.
         return (
           <a
             key={s.symbol}
             href={href.stock(s.symbol)}
-            className="group relative w-56 shrink-0 snap-start overflow-hidden rounded-card p-4 ring-1 ring-white/10 transition hover:-translate-y-0.5"
-            style={{ background: `color-mix(in srgb, ${look.from} 16%, var(--color-ink-900))` }}
+            className="group relative w-56 shrink-0 snap-start overflow-hidden rounded-card bg-ink-900 p-4 ring-1 ring-ink-700 transition hover:-translate-y-0.5 hover:ring-accent/50"
           >
             <div className="flex items-center justify-between">
               <MemeAvatar symbol={s.symbol} size="md" />

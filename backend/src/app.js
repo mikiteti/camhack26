@@ -31,7 +31,7 @@ export function createApp(db, options = {}) {
   // Meme news: made-up stories behind real price moves (see news.js).
   const news = createNewsFeed(db);
   app.get('/api/news', (req, res) => {
-    const limit = Math.min(30, Math.max(1, Number(req.query.limit) || 12));
+    const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 12));
     res.json({ items: news(limit) });
   });
 

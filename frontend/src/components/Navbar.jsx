@@ -71,16 +71,16 @@ function NavLink({ l }) {
 export function Navbar() {
   const { user, aura, portfolio, unread, me, openAuth, logout } = useStore()
   const route = useRoute()
-  // Left: the market and what's happening in it. Right: your own stuff.
+  // Left: every page. Right: your profile and net worth.
   const marketLinks = [
     { label: 'Market', Icon: IconChartLine, to: href.market, active: route.page === 'market' || route.page === 'stock' || route.page === 'list' },
     { label: 'News', Icon: IconNews, to: href.news, active: route.page === 'news' },
     { label: 'Leaderboard', Icon: IconTrophy, to: href.leaderboard, active: route.page === 'leaderboard' },
+    { label: 'Friends', Icon: IconUsers, to: href.friends, active: route.page === 'friends', badge: user ? unread : 0 },
+    { label: 'Portfolio', Icon: IconBriefcase, to: href.portfolio, active: route.page === 'portfolio' },
   ]
   const youLinks = [
     { label: 'Profile', Icon: IconUser, to: href.profile, active: route.page === 'profile' },
-    { label: 'Portfolio', Icon: IconBriefcase, to: href.portfolio, active: route.page === 'portfolio' },
-    { label: 'Friends', Icon: IconUsers, to: href.friends, active: route.page === 'friends', badge: user ? unread : 0 },
   ]
 
   return (
@@ -88,7 +88,7 @@ export function Navbar() {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2 sm:gap-6">
           <Logo />
-          <nav className="flex items-center gap-0.5 lg:gap-1" aria-label="Market">
+          <nav className="flex items-center gap-0.5 lg:gap-1" aria-label="Main">
             {marketLinks.map((l) => (
               <NavLink key={l.to} l={l} />
             ))}
@@ -96,11 +96,6 @@ export function Navbar() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-3">
-          {user && (
-            <a href={href.portfolio} className="rounded-full">
-              <AuraPill aura={aura} netWorth={portfolio?.netWorth} />
-            </a>
-          )}
           <nav className="flex items-center gap-0.5 lg:gap-1" aria-label="You">
             {youLinks.map((l) =>
               l.label === 'Profile' && user ? (
@@ -116,7 +111,7 @@ export function Navbar() {
                       ),
                     }}
                   />
-                  <div className="invisible absolute right-0 top-full z-10 pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100 lg:left-0 lg:right-auto">
+                  <div className="invisible absolute right-0 top-full z-10 pt-2 opacity-0 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
                     <div className="w-56 rounded-xl bg-ink-800 p-1.5 ring-1 ring-ink-600">
                       <div className="space-y-1.5 px-3 py-2 text-xs text-ink-400">
                         <div>
@@ -144,6 +139,12 @@ export function Navbar() {
               ),
             )}
           </nav>
+          {/* net worth / liquid aura, in the far right corner */}
+          {user && (
+            <a href={href.portfolio} className="rounded-full">
+              <AuraPill aura={aura} netWorth={portfolio?.netWorth} />
+            </a>
+          )}
           {user === null && (
             <>
               <Button variant="ghost" className="px-4 py-2 max-md:hidden" onClick={() => openAuth('login')}>
