@@ -7,6 +7,7 @@ import { fmtAura, fmtPrice } from '../lib/format.js'
 import { href } from '../lib/hooks.js'
 import { useStore } from '../lib/store.jsx'
 import { Button, Card, ErrorNote } from '../components/ui.jsx'
+import { noAutofill } from '../lib/autofill.js'
 
 const MAX_SIDE = 768 // the server makes a 256 px icon; this just keeps uploads small
 
@@ -128,6 +129,7 @@ export function ListMemePage() {
 
             <Field label="Name" error={name.trim().length >= 3 ? fieldError('name') : null}>
               <input
+                {...noAutofill}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={40}
@@ -138,6 +140,7 @@ export function ListMemePage() {
 
             <Field label="Ticker" hint="2 to 5 letters or numbers" error={symbol.length >= 2 ? fieldError('symbol') : null}>
               <input
+                {...noAutofill}
                 value={symbol}
                 onChange={(e) => setSymbol(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))}
                 placeholder="ZZPG"
@@ -147,6 +150,7 @@ export function ListMemePage() {
 
             <Field label="Description" hint={`${description.length}/200`}>
               <textarea
+                {...noAutofill}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 maxLength={200}

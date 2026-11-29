@@ -11,6 +11,7 @@ import { MAX_MESSAGE, reactionById } from '../lib/social.js'
 import { useStore } from '../lib/store.jsx'
 import { UserAvatar } from './social.jsx'
 import { Skeleton } from './ui.jsx'
+import { noAutofill } from '../lib/autofill.js'
 
 const dayLabel = (iso) => {
   const d = new Date(iso)
@@ -228,6 +229,7 @@ function Conversation({ username, unread, onBack, onChange, onRead }) {
               className="flex items-center gap-2"
             >
               <input
+                {...noAutofill}
                 value={text}
                 onChange={(e) => setText(e.target.value.slice(0, MAX_MESSAGE))}
                 placeholder={`Message @${username}`}

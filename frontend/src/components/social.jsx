@@ -24,6 +24,7 @@ import { ChatInbox } from './Chat.jsx'
 import { useStore } from '../lib/store.jsx'
 import { Card, Change, ErrorNote, MemeAvatar, MemeTag, RankBadge, Skeleton } from './ui.jsx'
 import { fmtCompact } from '../lib/format.js'
+import { noAutofill } from '../lib/autofill.js'
 
 // ---------- small pieces ----------
 
@@ -98,6 +99,7 @@ function QuickMessage({ to, tradeId, trade, onDone }) {
         className="flex items-center gap-2"
       >
         <input
+          {...noAutofill}
           value={text}
           onChange={(e) => setText(e.target.value.slice(0, MAX_MESSAGE))}
           placeholder={`Message @${to}`}
@@ -299,16 +301,19 @@ function FriendsTab({ data, refresh, onMessage }) {
   return (
     <div className="space-y-5">
       <form onSubmit={add} className="space-y-2">
-        <label htmlFor="add-friend" className="text-xs font-medium text-ink-300">
-          Add a friend by username
+        <label htmlFor="friend-handle" className="text-xs font-medium text-ink-300">
+          Add a friend
         </label>
         <div className="flex gap-2">
           <input
-            id="add-friend"
+            {...noAutofill}
+            id="friend-handle"
+            enterKeyHint="send"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="@username"
-            autoComplete="off"
+            placeholder="Their @handle"
+            spellCheck={false}
+            autoCapitalize="none"
             className="min-w-0 flex-1 rounded-full bg-ink-800 px-4 py-2 text-sm ring-1 ring-ink-600 outline-none placeholder:text-ink-400 focus:ring-2 focus:ring-accent"
           />
           <button

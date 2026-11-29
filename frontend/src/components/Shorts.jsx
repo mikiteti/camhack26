@@ -5,6 +5,7 @@ import { fmtAura, fmtPct, fmtPrice, fmtShares, fmtSigned } from '../lib/format.j
 import { href, usePoll } from '../lib/hooks.js'
 import { useStore } from '../lib/store.jsx'
 import { Button, Card, ErrorNote, SectionTitle, textFor } from './ui.jsx'
+import { noAutofill } from '../lib/autofill.js'
 
 const validShares = (n) => Number.isSafeInteger(n) && n > 0 // shares trade whole
 const inputStyle = 'num w-full min-w-0 rounded-xl bg-ink-800 p-3 ring-1 ring-ink-600 focus:outline-accent'
@@ -51,7 +52,7 @@ export function ShortTicket({ stock, onTraded }) {
     <div className="mt-5 space-y-4">
       <label className="block space-y-2 text-sm text-ink-300">
         <span>Shares to short</span>
-        <input className={inputStyle} type="number" inputMode="numeric" min="1" step="1" value={input}
+        <input {...noAutofill} className={inputStyle} type="number" inputMode="numeric" min="1" step="1" value={input}
           disabled={busy} onChange={(e) => { setInput(e.target.value); setConfirmation(null); setError(null); setRecent(null) }} />
       </label>
       {quote && (
@@ -186,7 +187,7 @@ function ShortPosition({ position: p, now, readOnly }) {
       </dl>
       {!readOnly && <Button variant="sell" className="w-full" disabled={busy || expired} onClick={() => close(p.shares)}>Close short</Button>}
       {!readOnly && <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); close(Number(partial)) }}>
-        <input className={inputStyle} aria-label={`Shares of ${p.symbol} to close`} placeholder="Shares"
+        <input {...noAutofill} className={inputStyle} aria-label={`Shares of ${p.symbol} to close`} placeholder="Shares"
           type="number" inputMode="numeric" min="1" step="1" value={partial} onChange={(e) => setPartial(e.target.value)} />
         <Button variant="secondary" className="shrink-0" disabled={busy || expired || !validShares(Number(partial)) || Number(partial) >= p.shares}>Close part</Button>
       </form>}

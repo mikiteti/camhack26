@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
 import { useStore } from '../lib/store.jsx'
 import { Button, ErrorNote } from './ui.jsx'
+import { noAutofill } from '../lib/autofill.js'
 
 // Same rules as backend/src/routes/auth.js, checked up front for quick feedback.
 function validate(username, password) {
@@ -134,7 +135,10 @@ export function AuthModal() {
               ref={inputRef}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
+              name="username"
               autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               className="mt-1.5 w-full rounded-xl bg-ink-800 px-4 py-3 text-sm ring-1 ring-ink-600 outline-none placeholder:text-ink-400 focus:ring-2 focus:ring-accent"
               placeholder="doge"
             />
@@ -143,6 +147,7 @@ export function AuthModal() {
             <span className="text-xs font-medium text-ink-300">Password</span>
             <input
               type="password"
+              name="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete={isRegister ? 'new-password' : 'current-password'}
@@ -176,7 +181,7 @@ export function AuthModal() {
                 value={captchaAnswer}
                 onChange={(e) => setCaptchaAnswer(e.target.value)}
                 maxLength={6}
-                autoComplete="off"
+                {...noAutofill}
                 spellCheck={false}
                 disabled={busy || !captcha}
                 className="w-full rounded-xl bg-ink-800 px-4 py-3 text-sm ring-1 ring-ink-600 outline-none placeholder:text-ink-400 focus:ring-2 focus:ring-accent disabled:opacity-50"
