@@ -178,7 +178,7 @@ function FeedItem({ item: initial, rank }) {
         <UserAvatar username={item.user.username} />
         <div className="min-w-0 flex-1">
           <p className="text-sm text-ink-300">
-            <span className="font-medium text-ink-100">@{item.user.username}</span>{' '}
+            <a href={href.user(item.user.username)} className="font-medium text-ink-100 hover:text-accent hover:underline">@{item.user.username}</a>{' '}
             <TradeLine side={item.side} shares={item.shares} symbol={item.symbol} />
           </p>
           {rank && (
@@ -407,11 +407,14 @@ function Section({ title, count, children }) {
 function PersonRow({ username, sub, children }) {
   return (
     <div className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-ink-800/40">
-      <UserAvatar username={username} size="sm" />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-medium">@{username}</div>
-        <div className="text-xs text-ink-400">{sub}</div>
-      </div>
+      {/* Avatar and name open their portfolio. */}
+      <a href={href.user(username)} className="group flex min-w-0 flex-1 items-center gap-3" title={`See @${username}’s portfolio`}>
+        <UserAvatar username={username} size="sm" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-medium group-hover:text-accent group-hover:underline">@{username}</div>
+          <div className="text-xs text-ink-400">{sub}</div>
+        </div>
+      </a>
       <div className="flex items-center gap-1">{children}</div>
     </div>
   )
@@ -465,12 +468,33 @@ function BoardRow({ p, position, titles }) {
   const medal = ['text-amber-300', 'text-ink-300', 'text-orange-400'][position]
   return (
     <li className={`rounded-2xl transition ${p.isMe ? 'bg-accent-soft/50 ring-1 ring-accent/25' : 'hover:bg-ink-800/40'}`}>
-      <button onClick={toggle} className="flex w-full cursor-pointer items-center gap-3 p-3 text-left" aria-expanded={open}>
+      {/* The row opens their badges; the name opens their portfolio. */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={toggle}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            toggle()
+          }
+        }}
+        className="flex w-full cursor-pointer items-center gap-3 p-3 text-left"
+        aria-expanded={open}
+      >
         <span className={`num w-5 text-center text-sm font-semibold ${medal ?? 'text-ink-400'}`}>{position + 1}</span>
         <UserAvatar username={p.username} size="sm" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 truncate text-sm font-medium">
-            @{p.username}
+            <a
+              href={p.isMe ? href.portfolio : href.user(p.username)}
+              onClick={(e) => e.stopPropagation()}
+              className="truncate hover:text-accent hover:underline"
+              title={p.isMe ? 'Your portfolio' : `See @${p.username}’s portfolio`}
+            >
+              @{p.username}
+            </a>
             {p.isMe && <span className="text-xs font-normal text-ink-400">(you)</span>}
           </div>
           <div className="mt-1 flex flex-wrap gap-1">
@@ -487,7 +511,7 @@ function BoardRow({ p, position, titles }) {
           <Change pct={p.pnlPercent} className="text-xs" />
         </div>
         <IconChevronDown size={16} className={`shrink-0 text-ink-400 transition ${open ? 'rotate-180' : ''}`} />
-      </button>
+      </div>
       {open && (
         <div className="px-3 pb-3">
           <div className="mb-2 flex justify-between text-xs text-ink-400">
