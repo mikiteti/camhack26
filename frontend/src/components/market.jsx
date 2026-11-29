@@ -9,6 +9,7 @@ import { useStore } from '../lib/store.jsx'
 import { Sparkline, withNow } from './charts.jsx'
 import { Card, Change, MemeAvatar, MemeIcon, SectionTitle, Skeleton } from './ui.jsx'
 import { StockNameWithStar } from './WatchlistStar.jsx'
+import { noAutofill } from '../lib/autofill.js'
 
 // ---------- #7 Ticker tape ----------
 export function TickerTape({ stocks }) {
@@ -376,6 +377,7 @@ export function MarketList({ stocks }) {
       <label className="relative block sm:w-64">
         <IconSearch size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
         <input
+          {...noAutofill}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)

@@ -9,6 +9,7 @@ import { fmtAura, fmtCompact, fmtPct, fmtSigned } from '../lib/format.js'
 import { href, usePoll } from '../lib/hooks.js'
 import { useStore } from '../lib/store.jsx'
 import { Button, Card, Change, ErrorNote, MemeAvatar, Skeleton, textFor } from '../components/ui.jsx'
+import { noAutofill } from '../lib/autofill.js'
 
 const SORTS = [
   { id: 'netWorth', label: 'Net worth' },
@@ -140,6 +141,7 @@ export function LeaderboardPage() {
         <div className="relative sm:w-64 sm:shrink-0">
           <IconSearch size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" />
           <input
+            {...noAutofill}
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}

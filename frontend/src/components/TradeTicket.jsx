@@ -9,6 +9,7 @@ import { useStore } from "../lib/store.jsx";
 import { Confetti } from "./Confetti.jsx";
 import { ShortTicket } from "./Shorts.jsx";
 import { Aura, Button, Card, ErrorNote } from "./ui.jsx";
+import { noAutofill } from '../lib/autofill.js'
 
 // Presets are a share of your balance (pump) or of your position's value (dump).
 const PRESETS = [0.1, 0.25, 0.5];
@@ -190,6 +191,7 @@ export function TradeTicket({ stock, owned = 0, onTraded }) {
         <div className="mt-2 flex items-center rounded-2xl bg-ink-800 ring-1 ring-ink-600 focus-within:ring-2 focus-within:ring-accent">
           <span className="pl-4 text-2xl font-semibold text-aura">Â</span>
           <input
+            {...noAutofill}
             type="number"
             inputMode="decimal"
             min="0"

@@ -6,6 +6,7 @@ import { href } from '../lib/hooks.js'
 import { useStore } from '../lib/store.jsx'
 import { useTheme } from '../lib/theme.js'
 import { Button, Card, ErrorNote } from '../components/ui.jsx'
+import { noAutofill } from '../lib/autofill.js'
 
 const MAX_DISPLAY_NAME = 30
 const MAX_BIO = 160
@@ -121,12 +122,14 @@ function PersonalInfo({ user }) {
           <div className="relative">
             <span className="pointer-events-none absolute left-4 top-1/2 mt-[3px] -translate-y-1/2 text-sm text-ink-400">@</span>
             <input
+              {...noAutofill}
               value={username}
               onChange={(e) => {
                 setUsername(e.target.value)
                 setSaved(false)
               }}
-              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               maxLength={20}
               className={`${inputClass} pl-8`}
               aria-invalid={!usernameOk}
@@ -142,6 +145,7 @@ function PersonalInfo({ user }) {
             Display name <span className="num font-normal text-ink-400">{displayName.length}/{MAX_DISPLAY_NAME}</span>
           </span>
           <input
+            {...noAutofill}
             value={displayName}
             onChange={(e) => {
               setDisplayName(e.target.value.slice(0, MAX_DISPLAY_NAME))
@@ -157,6 +161,7 @@ function PersonalInfo({ user }) {
             Bio <span className="num font-normal text-ink-400">{bio.length}/{MAX_BIO}</span>
           </span>
           <textarea
+            {...noAutofill}
             value={bio}
             onChange={(e) => {
               setBio(e.target.value.slice(0, MAX_BIO))
@@ -217,6 +222,7 @@ function Appearance() {
 }
 
 function PasswordForm() {
+  const { user } = useStore()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -249,7 +255,8 @@ function PasswordForm() {
   return (
     <Section icon={IconLock} title="Password" hint="Changing it signs you out everywhere else.">
       <form onSubmit={submit} className="space-y-4">
-        <input type="text" autoComplete="username" className="hidden" readOnly aria-hidden tabIndex={-1} />
+        {/* Tells password managers which account this password belongs to. */}
+        <input type="text" name="username" autoComplete="username" value={user?.username ?? ''} className="hidden" readOnly aria-hidden tabIndex={-1} />
         <label className="block">
           <span className="text-xs font-medium text-ink-300">Current password</span>
           <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" className={inputClass} />
