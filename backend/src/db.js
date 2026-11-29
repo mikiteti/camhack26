@@ -181,6 +181,23 @@ CREATE TABLE IF NOT EXISTS short_trades (
 );
 CREATE INDEX IF NOT EXISTS short_trades_position ON short_trades(position_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS short_trade_entry ON short_trades(position_id) WHERE kind = 'OPEN';
+
+-- Meme news saved from Know Your Meme's RSS feeds (kymNews.js). status: 'ok' shown,
+-- 'pending' waiting for the content check, 'hidden' blocked by it.
+CREATE TABLE IF NOT EXISTS kym_news (
+  guid         TEXT PRIMARY KEY,
+  kind         TEXT NOT NULL CHECK (kind IN ('news', 'editorial', 'meme')),
+  title        TEXT NOT NULL,
+  link         TEXT NOT NULL,
+  summary      TEXT NOT NULL DEFAULT '',
+  body         TEXT,           -- JSON array of paragraphs
+  image        TEXT,
+  author       TEXT,
+  published_at TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'ok' CHECK (status IN ('ok', 'pending', 'hidden')),
+  fetched_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_kym_news_published ON kym_news(status, published_at);
 `;
 
 export function openDb(dbPath = config.dbPath) {
@@ -200,6 +217,8 @@ function migrate(db) {
   if (!userCols.includes('starting_aura')) db.exec('ALTER TABLE users ADD COLUMN starting_aura REAL');
   if (!userCols.includes('display_name')) db.exec('ALTER TABLE users ADD COLUMN display_name TEXT');
   if (!userCols.includes('bio')) db.exec('ALTER TABLE users ADD COLUMN bio TEXT');
+  const newsCols = db.prepare('PRAGMA table_info(kym_news)').all().map((c) => c.name);
+  if (!newsCols.includes('body')) db.exec('ALTER TABLE kym_news ADD COLUMN body TEXT');
   // Accounts made before the column existed all started with the old default of 1,000,000.
   db.exec('UPDATE users SET starting_aura = 1000000 WHERE starting_aura IS NULL');
   markBots(db);

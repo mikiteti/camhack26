@@ -8,10 +8,10 @@ import { stockRoutes } from './routes/stocks.js';
 import { portfolioRoutes } from './routes/portfolio.js';
 import { socialRoutes } from './routes/social.js';
 import { gameRoutes } from './routes/game.js';
-import { createNewsFeed } from './news.js';
+import { createKymNews } from './kymNews.js';
 
-// `options.moderate` replaces the OpenAI content check, `options.newsRebuildMs` the news
-// feed's 5-minute rebuild interval (tests use both).
+// `options.moderate` replaces the OpenAI content check (tests use it).
+// `options.kymNews` passes options to the Know Your Meme reader (tests stub its fetch).
 export function createApp(db, options = {}) {
   const app = express();
   app.set('trust proxy', 1);
@@ -29,11 +29,17 @@ export function createApp(db, options = {}) {
   app.use('/api', portfolioRoutes(db));
   app.use('/api', socialRoutes(db));
   app.use('/api', gameRoutes(db));
-  // Meme news: made-up stories behind real price moves (see news.js).
-  const news = createNewsFeed(db, { minRebuildMs: options.newsRebuildMs });
-  app.get('/api/news', (req, res) => {
-    const limit = Math.min(40, Math.max(1, Number(req.query.limit) || 12));
-    res.json({ items: news(limit) });
+  // Meme news from Know Your Meme (see kymNews.js).
+  const kymNews = createKymNews(db, options.kymNews);
+  app.locals.kymNews = kymNews;
+  app.get('/api/news', async (req, res, next) => {
+    try {
+      const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 30));
+      const kind = ['news', 'editorial', 'meme'].includes(req.query.kind) ? req.query.kind : null;
+      res.json(await kymNews.list({ limit, kind }));
+    } catch (err) {
+      next(err);
+    }
   });
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));

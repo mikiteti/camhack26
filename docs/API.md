@@ -25,7 +25,7 @@ Errors always look like `{ "error": "human readable message" }`.
 | PATCH | `/auth/me` | 🔒 | Edit your profile (username, display name, bio) |
 | POST | `/auth/password` | 🔒 | Change your password |
 | GET | `/stocks` | | All stocks with current price and 24h change |
-| GET | `/news?limit=12` | | Meme news: made-up stories built on real market data |
+| GET | `/news?limit=30&kind=` | | Meme news from Know Your Meme |
 | GET | `/stocks/:symbol` | | One stock |
 | GET | `/stocks/:symbol/history` | | Price points for graphs |
 | GET | `/stocks/:symbol/quote` | | Preview what a trade would cost or pay |
@@ -105,27 +105,19 @@ Signs out your other sessions; the one making the request stays logged in. → `
 
 Symbols are case-insensitive (`wifi` = `WIFI`). There are 63 seeded stocks (Wifi Reliability, Shark Panic Index, Goose Aggression Index, Brainrot Index and many more); `GET /stocks` lists them all, and they're defined in `backend/src/seed.js`.
 
-### `GET /news?limit=12`
-Made-up meme news built on real market data from the last 24 hours, newest first (max 40). Kinds:
-- `celebrity` / `clip`: a meme rose 1.5%+ within one hour (up to two stories per meme)
-- `cringe` / `overexposed`: a meme fell 1.5%+ within one hour
-- `potential`: 2+ trades in the last 2 hours but no move in the news yet (has `potential`, 0–100)
-- `whale`: one of the day's three biggest single trades of Â1,000+ (the trader stays anonymous)
-- `listing`: a player listed a meme in the last 3 days
-- `spotlight`: a meme explained from its own description, one every 6 hours (always four)
-- `wrap`: one daily market summary
+### `GET /news?limit=30&kind=`
+Meme news from Know Your Meme's public RSS feeds, newest first (max 50). Not tied to the exchange. `kind` (optional) is `news` (the KYM newsfeed), `editorial` or `meme` (new entries in the meme database).
 
-Celebrities and people quoted are generic roles, never real people. The same event always gets the same story. The feed is rebuilt when a trade or price point arrives, or after a minute.
+The backend saves stories in the `kym_news` table as they appear (the feeds only list their latest few items) and re-reads the feeds at most every 20 minutes. A keyword blocklist hides NSFW and grim stories; with an `OPENAI_API_KEY` each new story's title and excerpt also go through OpenAI moderation once and stay hidden until they pass.
 ```json
 { "items": [
-  { "id": "CAPY-1795906800000", "kind": "celebrity", "symbol": "CAPY", "name": "Capybara Popularity",
-    "headline": "A K-pop idol posts \"Capybara Popularity\" to 40M followers", "blurb": "Caption just says \"real\". CAPY jumps 20.0%.",
-    "body": ["It started as a throwaway moment...", "CAPY went from Â97.00 to Â116.40 between 23:00 and 23:31 UTC, on 4 trades. It is now at Â116.40, +20.0% over the last 24 hours."],
-    "quote": { "text": "I bought before the clip finished playing.", "by": "an analyst at Brainrot Capital" },
-    "stats": [ { "label": "Move", "value": "+20.0%" }, { "label": "Price", "value": "Â97.00 → Â116.40" }, { "label": "Trades that hour", "value": "4" }, { "label": "24h", "value": "+20.0%" } ],
-    "source": "FYP Insider", "changePercent": 20, "at": "2026-11-28T23:31:00.000Z" } ] }
+  { "id": "post:96535", "kind": "news", "title": "What Is You Talmbout: ...", "summary": "First paragraph, cut to 280 characters…",
+    "body": ["First paragraph.", "Second paragraph.", "..."],
+    "link": "https://knowyourmeme.com/memes/...", "image": "https://i.kym-cdn.com/...jpg", "author": null,
+    "publishedAt": "2026-11-29T05:07:49.000Z" } ],
+  "source": "Know Your Meme", "updatedAt": "2026-11-29T05:20:00.000Z" }
 ```
-`changePercent` is the move for price stories, the 24h change for `spotlight` and `wrap`, the change since listing for `listing`, and `null` for `potential` and `whale`.
+`body` is the article text as paragraphs, up to about 3,000 characters (the link has the rest). `updatedAt` is when the feeds were last read successfully (`null` before the first read).
 
 ### Short selling
 
