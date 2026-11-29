@@ -158,12 +158,43 @@ export function portfolioOf(db, userId, includeShorts = false) {
   return {
     aura: round(aura, 2),
     startingAura: starting_aura,
+    listed: listedBy(db, userId),
     holdingsValue: round(holdingsValue, 2),
     shortValue: round(shortValue, 2),
     netWorth: round(aura + holdingsValue + shortValue, 2),
     holdings,
     ...(includeShorts ? { shorts } : {}),
   };
+}
+
+// Memes this user put on the platform, newest first, with how they've done since listing.
+function listedBy(db, userId) {
+  return db
+    .prepare(`
+      SELECT s.symbol, s.name, s.status, s.starting_price, s.aura_reserve, s.share_reserve, s.created_at,
+        s.creator_locked_until, s.icon_hash IS NOT NULL AS has_icon,
+        (SELECT COALESCE(SUM(h.shares), 0) FROM holdings h WHERE h.stock_id = s.id) AS held,
+        (SELECT COALESCE(SUM(p.shares), 0) FROM short_positions p WHERE p.stock_id = s.id AND p.status = 'OPEN') AS shorted,
+        (SELECT COUNT(*) FROM holdings h WHERE h.stock_id = s.id AND h.shares > 0) AS holders
+      FROM stocks s WHERE s.creator_id = ? ORDER BY s.created_at DESC, s.id DESC`)
+    .all(userId)
+    .map((s) => {
+      const price = spotPrice(s);
+      const shares = s.share_reserve + s.held - s.shorted;
+      return {
+        symbol: s.symbol,
+        name: s.name,
+        listedAt: s.created_at.replace(' ', 'T') + 'Z',
+        removed: s.status === 'delisted',
+        iconUrl: s.has_icon ? `/api/stocks/${encodeURIComponent(s.symbol)}/icon` : null,
+        listingPrice: round(s.starting_price),
+        price: round(price),
+        changeSinceListing: round(((price - s.starting_price) / s.starting_price) * 100, 2),
+        marketCap: round(price * shares, 2),
+        holders: s.holders,
+        creatorLockedUntil: s.creator_locked_until ?? null,
+      };
+    });
 }
 
 function tradesOf(db, userId, limit) {

@@ -111,6 +111,15 @@ test('listing a meme costs the listing fee, which buys the creator their first s
   const pf = await creator('GET', '/portfolio');
   const h = pf.body.holdings.find((x) => x.symbol === 'ZZPG');
   close(h.shares, r.body.shares, 1e-4);
+  // Their portfolio and public profile list the memes they put on the platform.
+  assert.deepEqual(pf.body.listed.map((m) => m.symbol), ['ZZPG']);
+  assert.equal(pf.body.listed[0].listingPrice, config.listingStartPrice);
+  assert.ok(pf.body.listed[0].marketCap > 0 && pf.body.listed[0].holders === 1);
+  const profile = await player();
+  const theirs = await profile('GET', '/users/creator');
+  assert.deepEqual(theirs.body.portfolio.listed.map((m) => m.symbol), ['ZZPG']);
+  const mine = await profile('GET', '/portfolio');
+  assert.deepEqual(mine.body.listed, []);
   const trades = await creator('GET', '/trades');
   assert.equal(trades.body.trades[0].symbol, 'ZZPG');
   assert.equal(trades.body.trades[0].side, 'buy');

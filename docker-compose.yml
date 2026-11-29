@@ -43,6 +43,8 @@ services:
       BOT_TPS: ${BOT_TPS:-0.2}
       # true = same rate all day instead of busier evenings and quieter nights
       BOT_FLAT: ${BOT_FLAT:-false}
+      # most of the short limits (shared short reserve, per-meme caps) bots may use; 0 = no bot shorts
+      BOT_SHORT_SHARE: ${BOT_SHORT_SHARE:-0.5}
     volumes:
       - exchange-data:/app/data # the same database as the backend
     depends_on:
