@@ -171,9 +171,9 @@ test('topping up the leaderboard with new trades gives the same stats as a full 
           headers: { 'Content-Type': 'application/json', cookie },
           body: JSON.stringify({ shares }),
         });
-      await trade('buy', 'ORNG', 500);
-      await trade('buy', 'CAPY', 300);
-      await trade('sell', 'ORNG', 500); // sold out of ORNG entirely
+      await trade('buy', 'ORNG', 50);
+      await trade('buy', 'CAPY', 30);
+      await trade('sell', 'ORNG', 50); // sold out of ORNG entirely
     }
     const strip = (rows) => rows.map(({ joinedAt, ...r }) => r).sort((a, b) => a.id - b.id);
     const topped = strip(leaderboardStats(db));

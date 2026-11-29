@@ -62,7 +62,7 @@ export function MarketPage() {
           ) : (
             <div className="space-y-2">
               <Button className="w-full py-3" onClick={() => openAuth('register')}>
-                Sign up for Â100,000
+                Sign up for Â10,000
               </Button>
               <p className="text-center text-xs text-ink-400">Aura has no cash value.</p>
             </div>

@@ -81,7 +81,7 @@ let creator, listed;
 test('listing a meme costs the listing fee, which buys the creator their first shares', async () => {
   creator = await player('creator');
   const info = await creator('GET', '/stocks/listing-info');
-  assert.equal(info.body.cost, 10_000);
+  assert.equal(info.body.cost, config.listingCost);
   assert.equal(info.body.usedToday, 0);
   assert.equal(info.body.moderationEnabled, true);
 
@@ -99,10 +99,10 @@ test('listing a meme costs the listing fee, which buys the creator their first s
   assert.equal(listed.startingPrice, config.listingStartPrice);
   assert.ok(listed.price > listed.startingPrice, 'the creator buy lifts the price');
   assert.ok(listed.price < listed.startingPrice * 1.15);
-  // The listing fee buys whole shares, so it costs at most 10,000, and less than one share under it.
+  // The listing fee buys whole shares, so it costs at most the fee, and less than one share under it.
   assert.ok(Number.isInteger(r.body.shares), `${r.body.shares} shares`);
   const paid = config.startingAura - r.body.aura;
-  assert.ok(paid <= 10_000 && paid > 10_000 - listed.price, `paid ${paid}`);
+  assert.ok(paid <= config.listingCost && paid > config.listingCost - listed.price, `paid ${paid}`);
   close(auraOf(creator.id), r.body.aura, 1e-4);
 
   // The content check saw the text and the re-encoded picture.
@@ -239,7 +239,7 @@ test('memes that fail the content check are refused and cost nothing', async () 
 
 test('listing needs enough aura, is limited per day, and is closed to bots', async () => {
   const poor = await player();
-  db.prepare('UPDATE users SET aura = 9000 WHERE id = ?').run(poor.id);
+  db.prepare('UPDATE users SET aura = 900 WHERE id = ?').run(poor.id);
   const r = await poor('POST', '/stocks', { name: 'Broke Meme', symbol: 'BRKE', icon: await picture(5) });
   assert.equal(r.status, 400);
   assert.match(r.body.error, /costs/);

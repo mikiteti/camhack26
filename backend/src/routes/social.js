@@ -450,7 +450,7 @@ function computeAchievements(db, userId) {
 
   if (trades.length) unlock('first_trade', trades[0].created_at, `$${trades[0].symbol}`);
 
-  const whale = trades.find((t) => t.aura_amount >= 25_000);
+  const whale = trades.find((t) => t.aura_amount >= 5_000); // half a new player's starting aura in one go
   if (whale) unlock('whale', whale.created_at, `$${whale.symbol}`);
 
   // Bought the top / sold the bottom: an extreme price within a day either side, then a 10% move against you.

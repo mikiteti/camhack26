@@ -18,7 +18,7 @@ Errors always look like `{ "error": "human readable message" }`.
 
 | Method | Path | Auth | What it does |
 |---|---|---|---|
-| POST | `/auth/register` | | Create an account (gets 100,000 aura) and log in |
+| POST | `/auth/register` | | Create an account (gets 10,000 aura) and log in |
 | POST | `/auth/login` | | Log in |
 | POST | `/auth/logout` | | Log out |
 | GET | `/auth/me` | 🔒 | Current user and aura balance |
@@ -32,7 +32,7 @@ Errors always look like `{ "error": "human readable message" }`.
 | POST | `/stocks/:symbol/buy` | 🔒 | Buy shares |
 | POST | `/stocks/:symbol/sell` | 🔒 | Sell shares |
 | GET | `/stocks/listing-info` | | Listing cost, limits, and clash checks for a name/ticker |
-| POST | `/stocks` | 🔒 | List a new meme (costs Â10,000, which buys your first shares) |
+| POST | `/stocks` | 🔒 | List a new meme (costs Â1,000, which buys your first shares) |
 | GET | `/stocks/:symbol/icon` | | A player-listed meme's icon (WebP) |
 | GET | `/stocks/:symbol/reports` | | Report count, how many are needed, and your own report |
 | POST | `/stocks/:symbol/reports` | 🔒 | Report a meme (indecent, duplicate, mean, not a meme) |
@@ -79,7 +79,7 @@ Body: `{ "username": "doge", "password": "muchsecure" }`
 - Username: 3–20 letters, numbers or underscores, unique (case-insensitive).
 - Password: 6–72 characters (stored as a bcrypt hash).
 
-`201` → `{ "user": { "id": 1, "username": "doge", "aura": 100000, "created_at": "..." } }` and sets the cookie.
+`201` → `{ "user": { "id": 1, "username": "doge", "aura": 10000, "created_at": "..." } }` and sets the cookie.
 `409` if the username is taken, `400` if invalid.
 
 ### `POST /auth/login`
@@ -190,11 +190,11 @@ Each stock is an automated market maker (constant product, `aura × shares = k`)
 
 Any player can list a new meme stock. Settings are in `backend/src/config.js` and can be changed with env vars.
 
-- **Cost:** Â10,000 (`LISTING_COST`). It is the creator's seed money: it buys their first shares in the new
+- **Cost:** Â1,000 (`LISTING_COST`). It is the creator's seed money: it buys their first shares in the new
   pool through the normal AMM maths (0.1% fee), and is logged as a buy.
 - **Pool:** opens at Â10 a share (`LISTING_START_PRICE`) with 20,000 shares (`LISTING_POOL_SHARES`), so
-  Â200,000 of aura opposite them, like a catalogue stock. The creator's buy lifts the price about 10% and
-  gives them about 950 shares.
+  Â200,000 of aura opposite them, like a catalogue stock. The creator's buy lifts the price about 1% and
+  gives them 99 whole shares (as many as Â1,000 pays for).
 - **Limits:** 2 listings per player per rolling 24 hours (`LISTINGS_PER_DAY`, `429` with `retryAt`). Bots can't list.
 - **Creator lock:** the creator can't sell any shares of their own meme for 24 hours (`CREATOR_LOCK_HOURS`).
 - **Duplicates (`409` with `field` and `duplicateOf`):**
@@ -359,7 +359,7 @@ Badges worked out from activity (nothing extra is stored). Leave out `user` for 
   { "id": "whale", "unlocked": true, "unlockedAt": "2026-11-28T13:00:00Z", "detail": "$WIFI" },
   { "id": "bought_top", "unlocked": false, "unlockedAt": null, "detail": null } ] }
 ```
-Ids: `first_trade` (any trade), `whale` (one trade of 25,000+ aura), `bought_top` (bought within 3% of the day's high, then it fell 10%), `sold_bottom` (sold within 3% of the low, then it rose 10%), `down_bad` (holding 90% below your average cost), `paper_hands` (sold within 5 minutes of buying), `diamond_hands` (a holding untouched for a day), `night_owl` (traded 3–4am UTC), `grim_reaper` (gave 5 RIP reactions), `social_butterfly` (3+ friends).
+Ids: `first_trade` (any trade), `whale` (one trade of 5,000+ aura), `bought_top` (bought within 3% of the day's high, then it fell 10%), `sold_bottom` (sold within 3% of the low, then it rose 10%), `down_bad` (holding 90% below your average cost), `paper_hands` (sold within 5 minutes of buying), `diamond_hands` (a holding untouched for a day), `night_owl` (traded 3–4am UTC), `grim_reaper` (gave 5 RIP reactions), `social_butterfly` (3+ friends).
 
 ## Game 🔒
 

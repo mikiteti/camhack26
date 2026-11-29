@@ -9,7 +9,7 @@ export const config = {
   port: Number(process.env.PORT) || 3000,
   dbPath: process.env.DB_PATH || './data/exchange.db',
   // New players' aura. Sized so an all-in buy moves even the smallest pool by only a few percent.
-  startingAura: Number(process.env.STARTING_AURA) || 100_000,
+  startingAura: Number(process.env.STARTING_AURA) || 10_000,
   sessionDays: Number(process.env.SESSION_DAYS) || 7,
   cookieName: 'aura_session',
   // Set COOKIE_SECURE=true when serving over HTTPS.
@@ -28,9 +28,9 @@ export const config = {
 
   // ---- Player listings (POST /api/stocks). See docs/API.md "Listing a meme".
   // What listing costs. It is the creator's seed money: it buys their first shares in the new pool.
-  listingCost: Number(process.env.LISTING_COST) || 10_000,
+  listingCost: Number(process.env.LISTING_COST) || 1_000,
   // New pools open at this price with this many shares (aura reserve = price x shares), so the
-  // creator's buy lifts the price about 10% and a Â100,000 player can still move it.
+  // creator's buy lifts the price about 1% and a Â10,000 player going all-in moves it about 10%.
   listingStartPrice: Number(process.env.LISTING_START_PRICE) || 10,
   listingPoolShares: Number(process.env.LISTING_POOL_SHARES) || 20_000,
   listingsPerDay: Number(process.env.LISTINGS_PER_DAY) || 2,
