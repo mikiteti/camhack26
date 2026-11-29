@@ -74,6 +74,7 @@ Errors always look like `{ "error": "human readable message" }`.
 | POST | `/game/quiz` | 🔒 | Submit answers, get your Brainrot score |
 | GET | `/game/age` | 🔒 | Your Meme Age: how trendy your holdings are (just for fun) |
 | GET | `/users/:username/age` | | Anyone's Meme Age, same shape as `/game/age` |
+| GET | `/users/:username/today` | | What the last 24 hours did to anyone's net worth and holdings |
 | POST | `/game/daily` | 🔒 | Claim today's reward (streak, XP, aura) |
 | GET | `/game/quests` | 🔒 | Today's three quests with progress |
 | POST | `/game/quests/:id/claim` | 🔒 | Claim a finished quest's XP |
@@ -404,6 +405,16 @@ Leave out `user` for your own; friends only otherwise (`403`).
 → `201 { "result": { "score": 73, "title": "Brainrot Enjoyer", "blurb": "...", "xpEarned": 35, "best": 73, "newBest": true }, "profile": {...}, "leveledUp": false }`
 
 Titles: 0–19 Touch-Grass Certified · 20–39 Casual Scroller · 40–59 Chronically Online · 60–79 Brainrot Enjoyer · 80–100 Terminally Brainrotted.
+
+### `GET /users/:username/today`
+What happened to a portfolio in the last 24 hours (or since the account was made, if newer), shown under the Net worth and Holdings cards and on today's trader card. Buying and selling today only counts for what it gained or lost, not for the aura moved in or out.
+
+```json
+{ "username": "bob", "worth": { "abs": 412.5, "pct": 3.1 }, "holdings": { "abs": 380.2, "pct": 6.4 } }
+```
+- `worth`: change in net worth with holdings at market price (aura + holdings + shorts). `pct` is against net worth 24h ago.
+- `holdings`: change in "holdings if sold" (sell value after fees and slippage), counting aura spent or received on today's trades. `pct` is against that value 24h ago plus aura put in since.
+- 404 for an unknown user.
 
 ### `GET /game/age`
 Anyone's Meme Age is public too: `GET /users/:username/age` → `{ "username": "bob", "age": { ...same as below } }` (404 for an unknown user). It's shown on every portfolio.

@@ -164,6 +164,25 @@ test('anyone can see anyone’s Meme Age on their portfolio, logged in or not', 
   assert.equal((await anon('GET', '/users/nobody_like_this/age')).status, 404);
 });
 
+test('today’s change counts what happened in the last 24 hours, not what was just bought', async () => {
+  const api = await user('todaytrader');
+  const anon = client();
+  const zero = (await anon('GET', '/users/todaytrader/today')).body;
+  assert.deepEqual(zero, { username: 'todaytrader', holdings: { abs: 0, pct: 0 }, worth: { abs: 0, pct: 0 } });
+  // Buying swaps aura for shares: worth barely moves, and selling right back would lose only fees and slippage.
+  await api('POST', '/stocks/GRSS/buy', { aura: 5_000 });
+  const bought = (await anon('GET', '/users/todaytrader/today')).body;
+  assert.ok(Math.abs(bought.worth.abs) < 100, `worth moved ${bought.worth.abs}`);
+  assert.ok(bought.holdings.abs <= 0 && bought.holdings.abs > -500, `holdings moved ${bought.holdings.abs}`);
+  // Then the price jumps 21% (same pool depth): now the day is up by about 21% of the position.
+  db.prepare("UPDATE stocks SET aura_reserve = aura_reserve * 1.1, share_reserve = share_reserve / 1.1 WHERE symbol = 'GRSS'").run();
+  const pumped = (await anon('GET', '/users/todaytrader/today')).body;
+  assert.ok(pumped.worth.abs > 900 && pumped.worth.abs < 1_100, `worth moved ${pumped.worth.abs}`);
+  assert.ok(pumped.worth.pct > 9 && pumped.worth.pct < 11, `worth moved ${pumped.worth.pct}%`);
+  assert.ok(pumped.holdings.abs > 900, `holdings moved ${pumped.holdings.abs}`);
+  assert.equal((await anon('GET', '/users/nobody_like_this/today')).status, 404);
+});
+
 test('a winning trader is 16 and a losing one is a boomer', () => {
   const db = openDb(':memory:');
   seed(db);

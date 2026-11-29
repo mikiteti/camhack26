@@ -5,7 +5,7 @@ import { closeShort, shortPositionsOf, shortValueOf } from '../shorts.js';
 import { parseShares } from './stocks.js';
 import { config } from '../config.js';
 import { cachedLeaderboard, SORTS } from '../leaderboard.js';
-import { netWorthHistory, RANGES } from '../networth.js';
+import { dayChange, netWorthHistory, RANGES } from '../networth.js';
 import { memeAge } from '../memeAge.js';
 
 export function portfolioRoutes(db) {
@@ -182,6 +182,13 @@ export function portfolioRoutes(db) {
       portfolio: portfolioOf(db, u.id),
       trades: tradesOf(db, u.id, 20),
     });
+  });
+
+  // What the last 24 hours did to anyone's net worth and holdings (see dayChange in networth.js).
+  r.get('/users/:username/today', (req, res) => {
+    const u = findUser.get(String(req.params.username));
+    if (!u) return res.status(404).json({ error: 'No user with that name' });
+    res.json({ username: u.username, ...dayChange(db, u.id) });
   });
 
   // Anyone's Meme Age (see memeAge.js), for the card on their portfolio. Public like the rest of it.
