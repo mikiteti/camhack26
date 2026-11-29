@@ -16,6 +16,25 @@ services:
       - exchange-data:/app/data
     restart: unless-stopped
 
+  # Live bots: the simulated traders keep trading in real time, like people (src/livebots.js).
+  # Off unless asked for. Start it with a rate, in trades per second across all bots:
+  #   BOT_TPS=0.5 docker compose --profile bots up -d bots
+  bots:
+    build: ./backend
+    command: ["node", "--disable-warning=ExperimentalWarning", "src/livebots.js"]
+    profiles: ["bots"]
+    environment:
+      BOT_TPS: ${BOT_TPS:-0.2}
+      # true = same rate all day instead of busier evenings and quieter nights
+      BOT_FLAT: ${BOT_FLAT:-false}
+    volumes:
+      - exchange-data:/app/data # the same database as the backend
+    depends_on:
+      - backend
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+
   frontend:
     build: ./frontend
     ports:

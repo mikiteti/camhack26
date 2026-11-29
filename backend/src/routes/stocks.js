@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import { requireAuth } from '../auth.js';
 import { isRetired, retiredPlaceholders, retiredSymbols } from '../retiredStocks.js';
 import { quoteBuy, quoteSell, sharesForAura, sharesForPayout, spotPrice, round, AmmError } from '../amm.js';
+import { buyShares, sellShares, checkTradeSize } from '../trade.js';
 import { moderate as defaultModerate } from '../moderation.js';
 import { decodeDataUrl, processIcon } from '../images.js';
 import { checkCanList, checkIconUnique, checkUnique, createListing, ListingError, parseListing } from '../listing.js';
@@ -245,20 +246,8 @@ export function stockRoutes(db, { moderate = defaultModerate } = {}) {
       if (fresh.status === 'delisted') throw Object.assign(new AmmError(DELISTED), { status: 410 });
       // Buy either a number of shares, or as many shares as an aura amount pays for.
       const shares = req.body?.aura != null ? sharesFromAura(fresh, req.body.aura) : parseShares(req.body?.shares);
-      checkTradeSize(fresh, shares);
-      const q = quoteBuy(fresh, shares, config.tradeFee);
-      const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(req.user.id);
-      if (q.aura > aura) throw new AmmError(`Not enough aura: this costs ${round(q.aura, 2)}, you have ${round(aura, 2)}`);
-
-      db.prepare('UPDATE users SET aura = aura - ? WHERE id = ?').run(q.aura, req.user.id);
-      db.prepare(`
-        INSERT INTO holdings (user_id, stock_id, shares, cost_basis, entry_basis) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT (user_id, stock_id) DO UPDATE SET
-          shares = shares + excluded.shares,
-          cost_basis = cost_basis + excluded.cost_basis,
-          entry_basis = COALESCE(entry_basis, 0) + excluded.entry_basis,
-          updated_at = datetime('now')`).run(req.user.id, fresh.id, shares, q.aura, shares * q.priceBefore);
-      return applyTrade(db, req.user.id, fresh, q);
+      const { q, aura } = buyShares(db, req.user.id, fresh, shares);
+      return { trade: publicQuote(fresh, q), aura: round(aura, 2) };
     });
     res.json(result);
   });
@@ -277,62 +266,16 @@ export function stockRoutes(db, { moderate = defaultModerate } = {}) {
 
     const result = transaction(db, () => {
       const fresh = getStock.get(stock.symbol);
-      const holding = db
-        .prepare('SELECT shares, cost_basis, entry_basis FROM holdings WHERE user_id = ? AND stock_id = ?')
-        .get(req.user.id, fresh.id);
-      const owned = holding?.shares ?? 0;
       // Sell either a number of shares, or as few shares as pay out an aura amount.
-      let shares = req.body?.aura != null ? sharesForAuraBack(fresh, req.body.aura) : parseShares(req.body?.shares);
-      // Don't leave dust behind: if what would be left is worth under a hundredth of an aura, sell it all.
-      const left = owned - shares;
-      if (left > 0 && (left < 0.0001 || left * (fresh.aura_reserve / fresh.share_reserve) < 0.01)) shares = owned;
-      if (shares > owned + 1e-9) {
-        throw new AmmError(
-          req.body?.aura != null
-            ? `Your ${round(owned)} ${fresh.symbol} would pay out ${round(quoteSell(fresh, owned, config.tradeFee).aura, 2)} at most`
-            : `You only own ${round(owned)} shares of ${fresh.symbol}`,
-        );
-      }
-      checkTradeSize(fresh, shares);
-      const q = quoteSell(fresh, shares, config.tradeFee);
-
-      db.prepare('UPDATE users SET aura = aura + ? WHERE id = ?').run(q.aura, req.user.id);
-      const remaining = owned - shares;
-      if (remaining <= 1e-9) {
-        db.prepare('DELETE FROM holdings WHERE user_id = ? AND stock_id = ?').run(req.user.id, fresh.id);
-      } else {
-        // Reduce both bases proportionally so the average per share stays the same.
-        db.prepare(`
-          UPDATE holdings SET shares = ?, cost_basis = ?, entry_basis = ?, updated_at = datetime('now')
-          WHERE user_id = ? AND stock_id = ?`).run(
-          remaining,
-          holding.cost_basis * (remaining / owned),
-          (holding.entry_basis ?? 0) * (remaining / owned),
-          req.user.id,
-          fresh.id,
-        );
-      }
-      return applyTrade(db, req.user.id, fresh, q);
+      const byAura = req.body?.aura != null;
+      const shares = byAura ? sharesForAuraBack(fresh, req.body.aura) : parseShares(req.body?.shares);
+      const { q, aura } = sellShares(db, req.user.id, fresh, shares, { byAura });
+      return { trade: publicQuote(fresh, q), aura: round(aura, 2) };
     });
     res.json(result);
   });
 
   return r;
-}
-
-// Shared bookkeeping after a buy or sell: move the pool, log the trade, record the new price.
-function applyTrade(db, userId, stock, q) {
-  db.prepare('UPDATE stocks SET aura_reserve = ?, share_reserve = ? WHERE id = ?').run(
-    q.newAuraReserve,
-    q.newShareReserve,
-    stock.id,
-  );
-  db.prepare(`
-    INSERT INTO trades (user_id, stock_id, side, shares, aura_amount, price_per_share, price_after)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`).run(userId, stock.id, q.side, q.shares, q.aura, q.pricePerShare, q.priceAfter);
-  db.prepare('INSERT INTO price_history (stock_id, price) VALUES (?, ?)').run(stock.id, q.priceAfter);
-  const { aura } = db.prepare('SELECT aura FROM users WHERE id = ?').get(userId);
-  return { trade: publicQuote(stock, q), aura: round(aura, 2) };
 }
 
 function sharesFromAura(stock, raw) {
@@ -349,18 +292,6 @@ function sharesForAuraBack(stock, raw) {
   const shares = sharesForPayout(stock, aura, config.tradeFee);
   if (!Number.isFinite(shares)) throw new AmmError(`The ${stock.symbol} pool can't pay out that much`);
   return Math.max(shares, 0.0001);
-}
-
-// One trade can move at most a set share of a pool, so nobody can moon a stock in one click.
-function checkTradeSize(stock, shares) {
-  const max = Math.floor(stock.share_reserve * config.maxTradeShare * 10_000) / 10_000;
-  if (shares > max) {
-    const err = new AmmError(
-      `One trade can move at most ${config.maxTradeShare * 100}% of the pool: ${round(max)} shares of ${stock.symbol}`,
-    );
-    err.maxShares = round(max);
-    throw err;
-  }
 }
 
 function parseShares(raw) {

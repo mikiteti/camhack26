@@ -12,6 +12,7 @@
     "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
     "seed": "node --disable-warning=ExperimentalWarning src/seed.js",
     "simulate": "node --disable-warning=ExperimentalWarning src/simulate.js",
+    "bots": "node --disable-warning=ExperimentalWarning src/livebots.js",
     "hash-artwork": "node scripts/hash-artwork.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
   },
