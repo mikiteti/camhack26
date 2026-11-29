@@ -630,8 +630,9 @@ const HELP = `Keep the bots trading in real time with realistic trades, next to 
   --verbose      log every trade
   --quiet        no summary line every minute
   --backfill D   instead of running live: move all history D days into the past, then fill those
-                 D days with bot trading at --tps on a simulated clock, and exit (stop the live
-                 bots first, back up the database, and restart the server afterwards)
+                 D days with bot trading at --tps on a simulated clock, and exit. Stop the live
+                 bots AND the server first (nothing else may have the database open), back up the
+                 database, and start the server again afterwards
 
 Uses DB_PATH like the server (default ./data/exchange.db), so run it against the same
 database the server uses. Needs bots: run \`npm run simulate\` once first. Stop with Ctrl+C.`;
