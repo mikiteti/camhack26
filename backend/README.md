@@ -1,6 +1,6 @@
 # Meme Exchange backend
 
-Express + SQLite API for the CamHack 2026 meme stock exchange. Currency is **aura points**; every new user starts with 100,000 (`STARTING_AURA`).
+Express + SQLite API for the CamHack 2026 meme stock exchange. Currency is **aura points**; every new user starts with 10,000 (`STARTING_AURA`; accounts made before this keep what they started with).
 
 ## Run it
 
@@ -26,11 +26,11 @@ A stock is listed with 1,000,000 shares in its pool and `starting_price × 1,000
 
 ## Backdated market history (simulation)
 
-`src/simulate.js` fills an empty market with a believable past. It creates 2,000 bot traders who join over the last 30 days (a few on launch day, then an S-shaped growth curve), each starting with 1,000,000 aura (the early crowd got a bigger welcome bonus than new players' 100,000), and has them make about 150,000 trades through the real AMM maths with backdated timestamps.
+`src/simulate.js` fills an empty market with a believable past. It creates 2,000 bot traders who join over the last 30 days (a few on launch day, then an S-shaped growth curve), each starting with 1,000,000 aura (the early crowd got a bigger welcome bonus than new players' 10,000), and has them make about 150,000 trades through the real AMM maths with backdated timestamps.
 
 - Every stock is relisted at 10-20% of its aura rating and climbs towards the rating along its own growth curve, with random-walk volatility, hype spikes, panic sells, two market-wide dips and a rally, busier UK evenings and weekends, whales, paper hands and people who drift off and leave their bags.
 - Prices end close to the aura rating (typically within 15%).
-- Pool sizes are chosen so the bots can afford the climb, which leaves each pool with roughly 8M to 20M aura; popular memes get deeper pools, but only gently, so penny stocks aren't fragile. A new player going all-in with 100,000 aura moves a typical stock about 1.4% and the shallowest about 2.5%.
+- Pool sizes are chosen so the bots can afford the climb, which leaves each pool with roughly 8M to 20M aura; popular memes get deeper pools, but only gently, so penny stocks aren't fragile. A new player going all-in with 10,000 aura moves a typical stock about 0.15% and the shallowest about 0.25%.
 - Trades, holdings, price history, pools and balances all agree, because they come from the same trades. The script checks this at the end.
 - Bots are normal `users` rows with `is_bot = 1` and a random password nobody knows.
 
@@ -38,7 +38,7 @@ A stock is listed with 1,000,000 shares in its pool and `starting_price × 1,000
 # from backend/, against ./data/exchange.db (or DB_PATH)
 npm run simulate                    # needs a market with no trades yet
 npm run simulate -- --reset         # wipes trades, holdings, price history, reactions and bots first;
-                                    # real accounts stay but go back to 100,000 aura
+                                    # real accounts stay but go back to the starting aura (10,000)
 npm run simulate -- --verify        # just check the existing data is consistent
 npm run simulate -- --advance 7     # fast-forward a week: everything moves 7 days into the past,
                                     # then the bots trade from then until now (back up the DB first)
@@ -125,7 +125,7 @@ All responses are JSON. Send requests with `credentials: 'include'` from the fro
 
 | method | path | auth | notes |
 |---|---|---|---|
-| POST | `/api/auth/register` | | `{username, password}` → creates user with 100,000 aura and logs in |
+| POST | `/api/auth/register` | | `{username, password}` → creates user with 10,000 aura and logs in |
 | POST | `/api/auth/login` | | `{username, password}` |
 | POST | `/api/auth/logout` | | |
 | GET | `/api/auth/me` | ✓ | current user and aura |

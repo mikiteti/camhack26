@@ -200,9 +200,9 @@ export const ACHIEVEMENTS = {
   },
   whale: {
     label: 'Whale',
-    desc: 'Traded Â25,000+ in one go',
+    desc: 'Traded Â5,000+ in one go',
     meaning: 'This trader moves markets. Everyone else feels the splash.',
-    how: 'Pump or dump Â25,000 or more of a meme in a single trade.',
+    how: 'Pump or dump Â5,000 or more of a meme in a single trade.',
     Icon: IconFish,
   },
   bought_top: {

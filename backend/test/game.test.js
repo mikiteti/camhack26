@@ -136,7 +136,7 @@ test('buying alone never makes you young: a fresh buy is a small loss, and age n
   const api = await user('trendy');
   assert.equal((await api('GET', '/game/age')).body.age.years, null); // no trades, no age
   // A big buy makes this stock the market's top riser, but you only paid fee and slippage.
-  await api('POST', '/stocks/GRSS/buy', { aura: 50_000 });
+  await api('POST', '/stocks/GRSS/buy', { aura: 8_000 });
   const { age } = (await api('GET', '/game/age')).body;
   assert.equal(age.holdings[0].symbol, 'GRSS');
   assert.equal(age.topRisers[0].symbol, 'GRSS');

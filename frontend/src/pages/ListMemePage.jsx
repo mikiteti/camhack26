@@ -60,7 +60,7 @@ export function ListMemePage() {
     }
   }
 
-  const cost = info?.cost ?? 10000
+  const cost = info?.cost ?? 1000
   const slotsLeft = info ? info.perDay - info.usedToday : 1
   const problems = info?.problems ?? {}
   const fieldError = (f) => (error?.field === f ? error.message : null) ?? problems[f] ?? null
