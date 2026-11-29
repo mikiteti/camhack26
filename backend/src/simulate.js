@@ -467,6 +467,7 @@ export function simulate(db, options = {}) {
   // Buys the shares back and pays out what's left of collateral + escrow, like settle() in shorts.js.
   const settleShort = (p, kind, t) => {
     const { st, b } = p;
+    p.settled = true;
     const q = quoteBuy(poolOf(st), p.shares, fee);
     const gross = quoteBuy(poolOf(st), p.shares);
     const pnl = p.escrow - q.aura;
@@ -528,6 +529,9 @@ export function simulate(db, options = {}) {
   };
   const reviewShorts = (t, targets) => {
     for (const p of allShorts()) {
+      // Settling one short can liquidate others on the same meme (see liquidate), so skip any
+      // that were already settled since this list was made.
+      if (p.settled) continue;
       const st = p.st;
       if (p.expiresAt <= t) {
         settleShort(p, 'EXPIRED', t);

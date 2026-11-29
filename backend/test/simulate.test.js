@@ -36,6 +36,9 @@ test('bots list left-out memes one by one during the history, and a rerun can ke
   assert.ok(summary.shorts.CLOSE + summary.shorts.EXPIRED > 0, 'some shorts end');
   const openShorts = db.prepare("SELECT COUNT(*) AS n FROM short_positions WHERE status = 'OPEN'").get().n;
   assert.equal(openShorts, summary.shorts.open);
+  // Each short ends at most once (no position bought back twice).
+  const twice = db.prepare("SELECT position_id FROM short_trades WHERE kind != 'OPEN' GROUP BY position_id HAVING COUNT(*) > 1").all();
+  assert.deepEqual(twice, []);
   assert.deepEqual(verifyMarket(db), []);
   const listed = db.prepare(`
     SELECT s.id, s.symbol, s.created_at, s.starting_price, s.creator_id, u.is_bot,
