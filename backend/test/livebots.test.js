@@ -4,6 +4,8 @@ import { openDb } from '../src/db.js';
 import { seed } from '../src/seed.js';
 import { simulate, verifyMarket } from '../src/simulate.js';
 import { createLiveBots, rhythm } from '../src/livebots.js';
+import { botCounts, createBots, setBotsActive } from '../src/botAccounts.js';
+import { config } from '../src/config.js';
 
 // Drives the live bots with a fake clock from `from` for `seconds`.
 function run(live, from, seconds) {
@@ -69,7 +71,7 @@ test('the daily rhythm averages out to the requested rate', () => {
 test('live bots refuse to start without bots or with a silly rate', () => {
   const db = openDb(':memory:');
   seed(db);
-  assert.throws(() => createLiveBots(db, { tps: 1, log: () => {} }), /no bots/);
+  assert.throws(() => createLiveBots(db, { tps: 1, log: () => {} }), /no active bots/);
   assert.throws(() => createLiveBots(db, { tps: 0, log: () => {} }), /tps/);
 });
 
@@ -86,4 +88,27 @@ test('bots leave room under the short limits for real players', () => {
   const none = createLiveBots(db, { tps: 4, flat: true, seed: 2, shortShare: 0, log: () => {} });
   run(none, Date.now(), 10 * 60);
   assert.equal(none.stats.shorts, 0);
+});
+
+test('switched-off bots stop trading live, and new bots start with the normal starting aura', () => {
+  const db = openDb(':memory:');
+  seed(db);
+  simulate(db, { bots: 100, days: 2, trades: 1_000, seed: 6 });
+  assert.equal(setBotsActive(db, false), 100);
+  const names = createBots(db, 50, { seed: 1 });
+  assert.equal(new Set(names).size, 50);
+  assert.deepEqual({ ...botCounts(db) }, { bots: 150, active: 50 });
+  const fresh = db.prepare('SELECT aura, starting_aura FROM users WHERE is_bot = 1 AND bot_active = 1').all();
+  assert.ok(fresh.every((u) => u.aura === config.startingAura && u.starting_aura === config.startingAura));
+
+  const before = db.prepare('SELECT MAX(id) AS id FROM trades').get().id;
+  const live = createLiveBots(db, { tps: 2, flat: true, seed: 2, log: () => {} });
+  run(live, Date.UTC(2026, 10, 30, 12), 20 * 60);
+  const traders = db.prepare('SELECT DISTINCT u.bot_active FROM trades t JOIN users u ON u.id = t.user_id WHERE t.id > ?').all(before);
+  assert.ok(live.stats.trades > 100);
+  assert.deepEqual(traders.map((t) => t.bot_active), [1]);
+  assert.deepEqual(verifyMarket(db), []);
+
+  setBotsActive(db, false);
+  assert.throws(() => createLiveBots(db, { tps: 1, log: () => {} }), /no active bots/);
 });

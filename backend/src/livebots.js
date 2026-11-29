@@ -161,7 +161,7 @@ export function createLiveBots(db, options = {}) {
 
   // ---- bots, each with a personality fixed by its id
   const bots = db
-    .prepare('SELECT id, username FROM users WHERE is_bot = 1 ORDER BY id')
+    .prepare('SELECT id, username FROM users WHERE is_bot = 1 AND bot_active = 1 ORDER BY id')
     .all()
     .map((u) => {
       const p = rng(0x5eed ^ Math.imul(u.id, 2654435761));
@@ -180,7 +180,7 @@ export function createLiveBots(db, options = {}) {
         favourites: [],
       };
     });
-  if (!bots.length) throw new Error('There are no bots yet. Run `npm run simulate` first to create them.');
+  if (!bots.length) throw new Error('There are no active bots. Run `npm run simulate` or `npm run bot-accounts -- --create N` first.');
   const cumActivity = [];
   let activitySum = 0;
   for (const b of bots) cumActivity.push((activitySum += b.activity));

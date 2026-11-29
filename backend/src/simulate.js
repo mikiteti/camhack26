@@ -42,7 +42,7 @@ const HOUR = 3_600_000;
 
 // ---------------------------------------------------------------- randomness
 
-function rng(seedNum) {
+export function rng(seedNum) {
   let a = seedNum >>> 0;
   const next = () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -124,7 +124,7 @@ const FIRST = [
   'ben', 'hana', 'ravi', 'sofia', 'jack', 'amy', 'dan', 'jess', 'tom', 'lily', 'josh', 'grace', 'matt', 'chloe',
 ];
 
-function makeUsername(r) {
+export function makeUsername(r) {
   const a = r.pick(NAME_A);
   const b = r.pick(NAME_B);
   const n = Math.floor(r.uni(1, 1000));
