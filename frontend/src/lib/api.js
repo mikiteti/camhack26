@@ -63,6 +63,9 @@ export const api = {
 
   // portfolio
   portfolio: () => request('/portfolio'),
+  watchlist: () => request('/watchlist'),
+  watch: (symbol) => request(`/watchlist/${encodeURIComponent(symbol)}`, { method: 'PUT' }),
+  unwatch: (symbol) => request(`/watchlist/${encodeURIComponent(symbol)}`, { method: 'DELETE' }),
   trades: (limit = 20) => request(`/trades?limit=${limit}`),
   leaderboard: (query = '') => request(`/leaderboard?${query}`),
   user: (username) => request(`/users/${encodeURIComponent(username)}`),

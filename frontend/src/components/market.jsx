@@ -1,10 +1,11 @@
 // Components for the market (home) page: #7 tape + stats, #8 featured, #6 movers, #3 list.
 import { IconCaretDownFilled, IconNews, IconSearch, IconCaretUpFilled, IconFlame, IconStar, IconStarFilled, IconTrendingDown, IconTrendingUp } from '@tabler/icons-react'
-import { useState } from 'react'
-import { cachedHistory } from '../lib/api.js'
+import { useEffect, useState } from 'react'
+import { api, cachedHistory } from '../lib/api.js'
 import { fmtCompact, fmtPrice } from '../lib/format.js'
 import { href, useFlash, usePoll } from '../lib/hooks.js'
 import { headlines } from '../lib/fun.js'
+import { useStore } from '../lib/store.jsx'
 import { Sparkline, withNow } from './charts.jsx'
 import { Card, Change, MemeAvatar, MemeIcon, SectionTitle, Skeleton } from './ui.jsx'
 
@@ -244,13 +245,75 @@ export function Movers({ stocks }) {
 }
 
 // ---------- #3 Market list with sparklines ----------
-const HODL_KEY = 'memex:hodl'
-function readHodl() {
+// The watchlist belongs to the logged-in account (backend: /watchlist), so it follows you between
+// devices and two people sharing a browser each keep their own.
+const OLD_KEY = 'memex:hodl' // the browser-wide list from before watchlists were per account
+
+function readOldList() {
   try {
-    return new Set(JSON.parse(localStorage.getItem(HODL_KEY) || '[]'))
+    return JSON.parse(localStorage.getItem(OLD_KEY) || '[]')
   } catch {
-    return new Set()
+    return []
   }
+}
+
+// -> [Set of starred symbols, toggle(symbol)]. Empty when logged out.
+function useWatchlist(userId) {
+  const [list, setList] = useState(() => new Set())
+
+  useEffect(() => {
+    setList(new Set())
+    if (!userId) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        let { symbols } = await api.watchlist()
+        // One-time move: memes starred in this browser before go to the first account that logs in
+        // with an empty watchlist. The browser copy is then cleared, so it can't leak into another account.
+        const old = readOldList()
+        if (old.length) {
+          if (!symbols.length) {
+            for (const sym of old) {
+              try {
+                ;({ symbols } = await api.watch(sym))
+              } catch {
+                // meme no longer listed; skip it
+              }
+            }
+          }
+          try {
+            localStorage.removeItem(OLD_KEY)
+          } catch {
+            // storage unavailable
+          }
+        }
+        if (!cancelled) setList(new Set(symbols))
+      } catch {
+        // couldn't load; stars just show empty
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [userId])
+
+  // Star or unstar straight away, then save; undo if saving fails.
+  const toggle = async (symbol) => {
+    const adding = !list.has(symbol)
+    const flip = (on) =>
+      setList((prev) => {
+        const next = new Set(prev)
+        on ? next.add(symbol) : next.delete(symbol)
+        return next
+      })
+    flip(adding)
+    try {
+      await (adding ? api.watch(symbol) : api.unwatch(symbol))
+    } catch {
+      flip(!adding)
+    }
+  }
+  return [list, toggle]
 }
 
 const TABS = [
@@ -337,20 +400,10 @@ export function MarketList({ stocks }) {
   const [tab, setTab] = useState('all')
   const [query, setQuery] = useState('')
   const [shown, setShown] = useState(PAGE_SIZE)
-  const [hodl, setHodl] = useState(readHodl)
-
-  const toggleStar = (symbol) => {
-    setHodl((prev) => {
-      const next = new Set(prev)
-      next.has(symbol) ? next.delete(symbol) : next.add(symbol)
-      try {
-        localStorage.setItem(HODL_KEY, JSON.stringify([...next]))
-      } catch {
-        // storage unavailable; keep it in memory
-      }
-      return next
-    })
-  }
+  const { user, openAuth } = useStore()
+  const [hodl, toggleWatch] = useWatchlist(user?.id)
+  // Logged out: a star asks you to log in, since the watchlist is saved to your account.
+  const toggleStar = (symbol) => (user ? toggleWatch(symbol) : openAuth('login'))
 
   let rows = stocks ? [...stocks] : []
   if (tab === 'gainers') rows = rows.sort((a, b) => b.changePercent24h - a.changePercent24h)
@@ -431,6 +484,13 @@ export function MarketList({ stocks }) {
                 <td colSpan={7} className="px-5 py-10 text-center text-sm text-ink-400">
                   {q ? (
                     <>No memes match “{query.trim()}”.</>
+                  ) : tab === 'hodl' && !user ? (
+                    <>
+                      <button onClick={() => openAuth('login')} className="cursor-pointer font-medium text-accent hover:underline">
+                        Log in
+                      </button>{' '}
+                      to keep your own watchlist.
+                    </>
                   ) : tab === 'hodl' ? (
                     <>Select the <IconStar size={14} className="inline -mt-0.5" /> next to a meme to add it to your watchlist.</>
                   ) : (

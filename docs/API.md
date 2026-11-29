@@ -41,6 +41,9 @@ Errors always look like `{ "error": "human readable message" }`.
 | POST | `/shorts/:id/close` | 🔒 | Close some or all shares in a position |
 | POST | `/shorts/:id/read-expiry` | 🔒 | Dismiss the expiry reminder for your position |
 | GET | `/portfolio` | 🔒 | Your aura, holdings, profit and net worth |
+| GET | `/watchlist` | 🔒 | The memes you starred |
+| PUT | `/watchlist/:symbol` | 🔒 | Star a meme |
+| DELETE | `/watchlist/:symbol` | 🔒 | Unstar a meme |
 | GET | `/trades` | 🔒 | Your recent trades |
 | GET | `/leaderboard` | | Traders ranked by net worth, 24h/7d gain, return, trades, volume or best pick |
 | GET | `/users/:username` | | Anyone's portfolio: stats, holdings, recent trades |
@@ -104,6 +107,9 @@ Signs out your other sessions; the one making the request stays logged in. → `
 ## Stocks
 
 Symbols are case-insensitive (`wifi` = `WIFI`). There are 63 seeded stocks (Wifi Reliability, Shark Panic Index, Goose Aggression Index, Brainrot Index and many more); `GET /stocks` lists them all, and they're defined in `backend/src/seed.js`.
+
+### Watchlist
+Each account has its own watchlist (the stars on the market list). `GET /watchlist`, `PUT /watchlist/:symbol` and `DELETE /watchlist/:symbol` all answer with the whole list, oldest first: `{ "symbols": ["CAPY", "HONK"] }`. Adding a meme twice or removing one that isn't there is fine; an unknown symbol is a 404.
 
 ### `GET /news?limit=30&kind=`
 Meme news from Know Your Meme's public RSS feeds, newest first (max 50). Not tied to the exchange. Only stories with a picture are returned, so `image` is always set. `kind` (optional) is `news` (the KYM newsfeed), `editorial` or `meme` (new entries in the meme database).

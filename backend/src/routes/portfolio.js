@@ -13,6 +13,34 @@ export function portfolioRoutes(db) {
   // The logged-in user's aura, holdings and total value.
   r.get('/portfolio', requireAuth, (req, res) => res.json(portfolioOf(db, req.user.id, true)));
 
+  // Watchlist: the memes this account starred, oldest first. Add and remove are idempotent and
+  // both answer with the whole list.
+  const watchlistOf = db.prepare(`
+    SELECT s.symbol FROM watchlist w JOIN stocks s ON s.id = w.stock_id
+    WHERE w.user_id = ? ORDER BY w.added_at, s.symbol`);
+  const stockBySymbol = db.prepare('SELECT id FROM stocks WHERE symbol = ?');
+  const addWatch = db.prepare('INSERT INTO watchlist (user_id, stock_id) VALUES (?, ?) ON CONFLICT DO NOTHING');
+  const removeWatch = db.prepare('DELETE FROM watchlist WHERE user_id = ? AND stock_id = ?');
+  const symbols = (userId) => ({ symbols: watchlistOf.all(userId).map((w) => w.symbol) });
+  const watchStock = (req, res) => {
+    const stock = stockBySymbol.get(String(req.params.symbol));
+    if (!stock) res.status(404).json({ error: 'No stock with that symbol' });
+    return stock;
+  };
+  r.get('/watchlist', requireAuth, (req, res) => res.json(symbols(req.user.id)));
+  r.put('/watchlist/:symbol', requireAuth, (req, res) => {
+    const stock = watchStock(req, res);
+    if (!stock) return;
+    addWatch.run(req.user.id, stock.id);
+    res.json(symbols(req.user.id));
+  });
+  r.delete('/watchlist/:symbol', requireAuth, (req, res) => {
+    const stock = watchStock(req, res);
+    if (!stock) return;
+    removeWatch.run(req.user.id, stock.id);
+    res.json(symbols(req.user.id));
+  });
+
   r.post('/shorts/:id/close', requireAuth, (req, res) => {
     const id = Number(req.params.id);
     const revision = req.body?.revision;

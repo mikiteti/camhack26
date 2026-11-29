@@ -182,6 +182,14 @@ CREATE TABLE IF NOT EXISTS short_trades (
 CREATE INDEX IF NOT EXISTS short_trades_position ON short_trades(position_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS short_trade_entry ON short_trades(position_id) WHERE kind = 'OPEN';
 
+-- Each account's watchlist: the memes they starred on the market.
+CREATE TABLE IF NOT EXISTS watchlist (
+  user_id  INTEGER NOT NULL REFERENCES users(id)  ON DELETE CASCADE,
+  stock_id INTEGER NOT NULL REFERENCES stocks(id) ON DELETE CASCADE,
+  added_at TEXT    NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, stock_id)
+);
+
 -- Meme news saved from Know Your Meme's RSS feeds (kymNews.js). status: 'ok' shown,
 -- 'pending' waiting for the content check, 'hidden' blocked by it.
 CREATE TABLE IF NOT EXISTS kym_news (
