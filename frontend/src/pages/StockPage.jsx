@@ -11,7 +11,7 @@ import { Card, Change, ErrorNote, MemeAvatar, Quip, Skeleton, textFor } from '..
 import { EMPTY, pnlQuip } from '../lib/fun.js'
 import { registerStockIcons } from '../lib/memeArtwork.js'
 import { ReportButton } from '../components/ReportButton.jsx'
-import { WatchlistStar } from '../components/WatchlistStar.jsx'
+import { StockNameWithStar } from '../components/WatchlistStar.jsx'
 
 const REASON_LABELS = { indecent: 'indecent', duplicate: 'a duplicate', mean: 'mean', not_meme: 'not a meme' }
 
@@ -93,12 +93,9 @@ export function StockPage({ symbol }) {
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                    {stock?.name ?? <Skeleton className="h-8 w-56" />}
-                  </h1>
-                  {stock && <WatchlistStar symbol={symbol} className="size-8" />}
-                </div>
+                <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                  {stock ? <StockNameWithStar symbol={symbol}><span>{stock.name}</span></StockNameWithStar> : <Skeleton className="h-8 w-56" />}
+                </h1>
               </div>
             </div>
             <div className="text-right">
@@ -167,10 +164,9 @@ export function StockPage({ symbol }) {
           {stock && (
             <Card className="p-5">
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <h2 className="font-semibold">About {stock.name}</h2>
-                  <WatchlistStar symbol={stock.symbol} />
-                </div>
+                <h2 className="font-semibold">
+                  <StockNameWithStar symbol={stock.symbol}><span>About {stock.name}</span></StockNameWithStar>
+                </h2>
                 <ReportButton stock={stock} onDelisted={onTraded} />
               </div>
               {stock.description && <p className="mt-2 text-ink-300">{stock.description}</p>}

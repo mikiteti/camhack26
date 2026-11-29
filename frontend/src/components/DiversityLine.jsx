@@ -84,7 +84,6 @@ export function DiversityLine({ holdings }) {
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs" onMouseLeave={() => setActive(null)}>
         {segs.map((s) => (
           <span key={s.key} className="inline-flex items-center gap-1.5">
-            {s.symbol && <WatchlistStar symbol={s.symbol} />}
             <button
               type="button"
               onMouseEnter={() => setActive(s.key)}
@@ -94,8 +93,9 @@ export function DiversityLine({ holdings }) {
             >
               <span className="size-2.5 rounded-sm" style={{ background: s.colour }} aria-hidden />
               <span className="font-medium text-ink-100">{s.label}</span>
-              <span className="num text-ink-400">{(s.pct * 100).toFixed(1)}%</span>
             </button>
+            {s.symbol && <WatchlistStar symbol={s.symbol} />}
+            <span className="num text-ink-400">{(s.pct * 100).toFixed(1)}%</span>
           </span>
         ))}
         {focus && (

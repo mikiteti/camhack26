@@ -1,4 +1,4 @@
-import { WatchlistStar } from './WatchlistStar.jsx'
+import { StockNameWithStar } from './WatchlistStar.jsx'
 // Friends, reactions and quick messages (backend: /api/friends, /friends/feed, /trades/:id/reactions,
 // /messages, /social/inbox). Lives in the portfolio page's side column.
 import {
@@ -48,9 +48,9 @@ function TradeLine({ side, shares, symbol }) {
     <>
       <span className={side === 'buy' ? 'text-up' : 'text-down'}>{side === 'buy' ? 'bought' : 'sold'}</span>{' '}
       <span className="num">{fmtShares(shares)}</span>{' '}
-      <a href={href.stock(symbol)} className="font-medium text-ink-100 hover:underline">
-        {symbol}
-      </a>{' '}<WatchlistStar symbol={symbol} />
+      <StockNameWithStar symbol={symbol}>
+        <a href={href.stock(symbol)} className="font-medium text-ink-100 hover:underline">{symbol}</a>
+      </StockNameWithStar>
     </>
   )
 }

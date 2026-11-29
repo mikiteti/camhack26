@@ -1,6 +1,15 @@
 import { IconStar, IconStarFilled } from '@tabler/icons-react'
 import { useStore } from '../lib/store.jsx'
 
+export function StockNameWithStar({ symbol, children, className = '', tabIndex }) {
+  return (
+    <span className={`inline-flex min-w-0 max-w-full items-center gap-1.5 align-middle ${className}`}>
+      {children}
+      <WatchlistStar symbol={symbol} className="relative z-10" tabIndex={tabIndex} />
+    </span>
+  )
+}
+
 export function WatchlistStar({ symbol, className = '', tabIndex }) {
   const { watchlist, toggleWatchlist, watchlistBusy } = useStore()
   const starred = watchlist.has(symbol)

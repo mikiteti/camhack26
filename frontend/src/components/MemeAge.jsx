@@ -1,4 +1,4 @@
-import { WatchlistStar } from './WatchlistStar.jsx'
+import { StockNameWithStar } from './WatchlistStar.jsx'
 // Meme Age card for the portfolio (backend: GET /api/game/age, see backend/src/memeAge.js).
 // A just-for-fun stat: how good a trader you are. 16 years = up 10%+ on your trades,
 // 58 = break-even, 100 = down 10% or worse. It doesn't change any rewards.
@@ -81,10 +81,9 @@ export function MemeAgeCard({ refreshKey }) {
               <ul className="space-y-1.5">
                 {age.holdings.slice(0, 4).map((h) => (
                   <li key={h.symbol} className="flex items-center gap-2.5 text-sm">
-                    <WatchlistStar symbol={h.symbol} />
-                    <a href={href.stock(h.symbol)} className="w-16 shrink-0 font-medium hover:underline">
-                      {h.symbol}
-                    </a>
+                    <StockNameWithStar symbol={h.symbol} className="w-20 shrink-0 font-medium">
+                      <a href={href.stock(h.symbol)} className="hover:underline">{h.symbol}</a>
+                    </StockNameWithStar>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-800" title={`${Math.round(h.weight * 100)}% of your holdings`}>
                       <div className="h-full rounded-full bg-meme-yellow" style={{ width: `${h.weight * 100}%` }} />
                     </div>
@@ -102,16 +101,12 @@ export function MemeAgeCard({ refreshKey }) {
             </div>
             <div className="flex flex-wrap gap-2">
               {age.topRisers.map((t) => (
-                <span key={t.symbol} className="inline-flex items-center gap-1.5">
-                  <WatchlistStar symbol={t.symbol} />
-                  <a
-                    href={href.stock(t.symbol)}
-                    className="inline-flex items-center gap-2 rounded-full bg-ink-800 py-1 pl-1 pr-3 text-xs ring-1 ring-ink-600 transition hover:ring-meme-violet/60"
-                  >
-                    <MemeAvatar symbol={t.symbol} size="sm" round />
-                    <span className="font-medium text-ink-100">{t.symbol}</span>
-                    <Change pct={t.changePercent24h} className="text-xs" />
-                  </a>
+                <span key={t.symbol} className="relative inline-flex items-center gap-2 rounded-full bg-ink-800 py-1 pl-1 pr-3 text-xs ring-1 ring-ink-600 transition hover:ring-meme-violet/60">
+                  <MemeAvatar symbol={t.symbol} size="sm" round />
+                  <StockNameWithStar symbol={t.symbol} className="font-medium text-ink-100">
+                    <a href={href.stock(t.symbol)} className="after:absolute after:inset-0">{t.symbol}</a>
+                  </StockNameWithStar>
+                  <Change pct={t.changePercent24h} className="text-xs" />
                 </span>
               ))}
             </div>

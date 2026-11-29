@@ -1,4 +1,4 @@
-import { WatchlistStar } from './WatchlistStar.jsx'
+import { StockNameWithStar } from './WatchlistStar.jsx'
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api.js'
 import { fmtAura, fmtPct, fmtPrice, fmtShares, fmtSigned } from '../lib/format.js'
@@ -122,7 +122,11 @@ export function ShortPositions({ positions, readOnly = false }) {
           <ul className="mt-3 space-y-2 text-sm">
             {settled.map((p) => (
               <li key={p.id} className="flex justify-between gap-4 text-ink-300">
-                <span><a href={href.stock(p.symbol)} className="font-semibold hover:underline">{p.symbol}</a>{' '}<WatchlistStar symbol={p.symbol} /> · {reasons[p.reason]}</span>
+                <span>
+                  <StockNameWithStar symbol={p.symbol}>
+                    <a href={href.stock(p.symbol)} className="font-semibold hover:underline">{p.symbol}</a>
+                  </StockNameWithStar> · {reasons[p.reason]}
+                </span>
                 <span className={`num shrink-0 ${textFor(p.realised)}`}>{fmtSigned(p.realised)} aura</span>
               </li>
             ))}
@@ -165,9 +169,10 @@ function ShortPosition({ position: p, now, readOnly }) {
         </div>
       )}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <WatchlistStar symbol={p.symbol} />
-          <a href={href.stock(p.symbol)} className="font-semibold hover:underline">{p.symbol} · {fmtShares(p.shares)} shares</a>
+        <div className="font-semibold">
+          <StockNameWithStar symbol={p.symbol}>
+            <a href={href.stock(p.symbol)} className="hover:underline">{p.symbol}</a>
+          </StockNameWithStar> · {fmtShares(p.shares)} shares
         </div>
         <span className={`num text-xs ${expires - now <= 3600000 ? 'text-down' : 'text-ink-400'}`}>{timeLeft(p.expiresAt, now)}</span>
       </div>
