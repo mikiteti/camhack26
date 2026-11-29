@@ -217,6 +217,8 @@ function migrate(db) {
   if (!userCols.includes('starting_aura')) db.exec('ALTER TABLE users ADD COLUMN starting_aura REAL');
   if (!userCols.includes('display_name')) db.exec('ALTER TABLE users ADD COLUMN display_name TEXT');
   if (!userCols.includes('bio')) db.exec('ALTER TABLE users ADD COLUMN bio TEXT');
+  // Live bots only trade with bots that are switched on (src/botAccounts.js turns them on and off).
+  if (!userCols.includes('bot_active')) db.exec('ALTER TABLE users ADD COLUMN bot_active INTEGER NOT NULL DEFAULT 1');
   const newsCols = db.prepare('PRAGMA table_info(kym_news)').all().map((c) => c.name);
   if (!newsCols.includes('body')) db.exec('ALTER TABLE kym_news ADD COLUMN body TEXT');
   // Accounts made before the column existed all started with the old default of 1,000,000.
