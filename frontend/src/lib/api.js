@@ -75,6 +75,7 @@ export const api = {
   trades: (limit = 20) => request(`/trades?limit=${limit}`),
   leaderboard: (query = '') => request(`/leaderboard?${query}`),
   user: (username) => request(`/users/${encodeURIComponent(username)}`),
+  userAge: (username) => request(`/users/${encodeURIComponent(username)}/age`),
   netWorthHistory: (username, range = '24h') => request(`/users/${encodeURIComponent(username)}/networth?range=${range}`),
 
   // friends & social (see docs/API.md "Friends & social")
