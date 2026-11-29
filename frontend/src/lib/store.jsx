@@ -10,6 +10,12 @@ import { usePoll } from './hooks.js'
 // is refreshed on the same 5 s beat as prices plus straight after every trade, so the
 // numbers can never disagree. /auth/me is only used to find out who is logged in.
 const StoreContext = createContext(null)
+// Prices live in their own context: they refresh every few seconds, and only the components that
+// show prices (useStocks) should redraw then, not everything that reads the store.
+const StocksContext = createContext(null)
+
+// Keep the old object when new data is identical, so a poll that changed nothing redraws nothing.
+const keepIfSame = (next) => (prev) => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next)
 
 const POLL_MS = 5000
 
@@ -33,7 +39,7 @@ export function StoreProvider({ children }) {
   const refreshBoard = useCallback(async () => {
     try {
       const { board } = await api.friendsBoard()
-      setBoard(board)
+      setBoard(keepIfSame(board))
     } catch {
       // not fatal: ranks just don't show
     }
@@ -56,7 +62,7 @@ export function StoreProvider({ children }) {
     try {
       const p = await api.portfolio()
       if (id !== latestRequest.current) return null
-      setPortfolio(p)
+      setPortfolio(keepIfSame(p))
       setUser((u) => (u && u.aura !== p.aura ? { ...u, aura: p.aura } : u))
       return p
     } catch (e) {
@@ -155,14 +161,21 @@ export function StoreProvider({ children }) {
       authModal,
       openAuth,
       closeAuth,
-      stocks: stocksPoll.data,
-      stocksError: stocksPoll.error,
-      refreshStocks: stocksPoll.refresh,
     }),
-    [user, portfolio, refreshPortfolio, unread, refreshUnread, board, refreshBoard, afterTrade, setAura, login, logout, authModal, openAuth, closeAuth, stocksPoll.data, stocksPoll.error, stocksPoll.refresh],
+    [user, portfolio, refreshPortfolio, unread, refreshUnread, board, refreshBoard, afterTrade, setAura, login, logout, authModal, openAuth, closeAuth],
+  )
+  const stocks = useMemo(
+    () => ({ stocks: stocksPoll.data, stocksError: stocksPoll.error, refreshStocks: stocksPoll.refresh }),
+    [stocksPoll.data, stocksPoll.error, stocksPoll.refresh],
   )
 
-  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
+  return (
+    <StoreContext.Provider value={value}>
+      <StocksContext.Provider value={stocks}>{children}</StocksContext.Provider>
+    </StoreContext.Provider>
+  )
 }
 
 export const useStore = () => useContext(StoreContext)
+// { stocks, stocksError, refreshStocks }: the live price list.
+export const useStocks = () => useContext(StocksContext)

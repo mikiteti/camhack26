@@ -5,6 +5,15 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 // `keepPrevious`: when deps change, keep showing the old data until the new data arrives
 // (no flash back to the loading state). Answers to requests made before the last deps
 // change are ignored, so fast toggling never shows an out-of-date result.
+// JSON text of a poll result, or null if it can't be compared that way.
+function sameJson(value) {
+  try {
+    return JSON.stringify(value) ?? null
+  } catch {
+    return null
+  }
+}
+
 export function usePoll(fn, intervalMs, deps = [], { keepPrevious = false } = {}) {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
@@ -12,13 +21,19 @@ export function usePoll(fn, intervalMs, deps = [], { keepPrevious = false } = {}
   const fnRef = useRef(fn)
   fnRef.current = fn
   const generation = useRef(0)
+  const lastJson = useRef(null) // the last result, serialised, to spot polls that changed nothing
 
   const refresh = useCallback(async () => {
     const gen = generation.current
     try {
       const result = await fnRef.current()
       if (gen !== generation.current) return result
-      setData(result)
+      // Same data as last time: keep the old object, so nothing that uses it redraws.
+      const json = sameJson(result)
+      if (json === null || json !== lastJson.current) {
+        lastJson.current = json
+        setData(result)
+      }
       setError(null)
       setStale(false)
       return result
@@ -31,6 +46,7 @@ export function usePoll(fn, intervalMs, deps = [], { keepPrevious = false } = {}
   useEffect(() => {
     let cancelled = false
     generation.current++
+    lastJson.current = null
     if (keepPrevious) setStale(true)
     else setData(null)
     const tick = () => {

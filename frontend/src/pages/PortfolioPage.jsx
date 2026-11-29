@@ -13,7 +13,7 @@ import { api } from '../lib/api.js'
 import { fmtAura, fmtCompact, fmtPct, fmtPrice, fmtShares, fmtSigned, timeAgo } from '../lib/format.js'
 import { registerStockIcons } from '../lib/memeArtwork.js'
 import { href, usePoll } from '../lib/hooks.js'
-import { useStore } from '../lib/store.jsx'
+import { useStocks, useStore } from '../lib/store.jsx'
 import { Sparkline, withNow } from '../components/charts.jsx'
 import { useHistories } from '../components/market.jsx'
 import { AchievementGrid } from '../components/Achievements.jsx'
@@ -125,7 +125,7 @@ export function UserPage({ username }) {
 }
 
 function PortfolioView({ own = false, username, displayName, bio, isBot = false, p, trades, achievements, rankStats, action, children }) {
-  const { stocks } = useStore()
+  const { stocks } = useStocks()
   const [sort, setSort] = useState('value')
   const histories = useHistories(p?.holdings.map((h) => h.symbol) ?? [])
 

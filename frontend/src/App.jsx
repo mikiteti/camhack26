@@ -3,7 +3,7 @@ import { AuthModal } from './components/AuthModal.jsx'
 import { TickerTape } from './components/market.jsx'
 import { Navbar } from './components/Navbar.jsx'
 import { useRoute } from './lib/hooks.js'
-import { StoreProvider, useStore } from './lib/store.jsx'
+import { StoreProvider, useStocks } from './lib/store.jsx'
 import { LeaderboardPage } from './pages/LeaderboardPage.jsx'
 import { MarketPage } from './pages/MarketPage.jsx'
 import { PortfolioPage, UserPage } from './pages/PortfolioPage.jsx'
@@ -13,9 +13,14 @@ import { ProfilePage } from './pages/ProfilePage.jsx'
 import { ListMemePage } from './pages/ListMemePage.jsx'
 import { NewsPage } from './pages/NewsPage.jsx'
 
+// The ticker reads prices itself, so a price refresh redraws the ticker, not the whole page.
+function LiveTicker() {
+  const { stocks } = useStocks()
+  return <TickerTape stocks={stocks} />
+}
+
 function Shell() {
   const route = useRoute()
-  const { stocks } = useStore()
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -26,7 +31,7 @@ function Shell() {
   return (
     <div className="flex min-h-dvh flex-col">
       <Navbar />
-      <TickerTape stocks={stocks} />
+      <LiveTicker />
       <main className="flex-1">
         {route.page === 'stock' ? (
           <StockPage key={route.symbol} symbol={route.symbol} />

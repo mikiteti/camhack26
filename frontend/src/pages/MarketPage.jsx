@@ -1,6 +1,6 @@
 import { IconRocket, IconSparkles } from '@tabler/icons-react'
 import { href } from '../lib/hooks.js'
-import { useStore } from '../lib/store.jsx'
+import { useStocks, useStore } from '../lib/store.jsx'
 import {
   FeaturedCarousel,
   MarketList,
@@ -14,7 +14,8 @@ import { Button, ErrorNote, SectionTitle } from '../components/ui.jsx'
 import { fmtAura } from '../lib/format.js'
 
 export function MarketPage() {
-  const { stocks, stocksError, user, aura, openAuth } = useStore()
+  const { user, aura, openAuth } = useStore()
+  const { stocks, stocksError } = useStocks()
   // Meme of the day = today's biggest absolute mover (ties → highest price).
   const motd = stocks
     ? [...stocks].sort(

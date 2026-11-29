@@ -30,7 +30,9 @@ function preview(last) {
   return `${last.mine ? 'You: ' : ''}${last.body}`
 }
 
-export function ChatInbox({ initialWith = null }) {
+// `active`: the Inbox tab is showing. The conversation list loads either way (so the tab opens
+// instantly), but a conversation is only shown while active, because showing one marks it read.
+export function ChatInbox({ initialWith = null, active = true }) {
   const { refreshUnread } = useStore()
   const threads = usePoll(() => api.chatThreads().then((d) => d.threads), 6000)
   const [selected, setSelected] = useState(initialWith)
@@ -98,7 +100,7 @@ export function ChatInbox({ initialWith = null }) {
       </ul>
 
       {/* conversation */}
-      {selected ? (
+      {selected && active ? (
         <Conversation
           key={selected}
           username={selected}

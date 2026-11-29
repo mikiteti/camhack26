@@ -626,12 +626,15 @@ export function SocialPage() {
               </button>
             ))}
           </div>
+          {/* Both tabs stay mounted and the hidden one is just not shown, so switching is instant:
+              no reload and no loading placeholder flashing up (the inbox loads in the background). */}
           <div className="p-2 sm:p-3">
-            {tab === 'feed' ? (
+            <div hidden={tab !== 'feed'}>
               <FeedTab feed={feed.data} ranks={ranks} hasFriends={friendCount > 0 || !friends.data} goToFriends={goToFriends} />
-            ) : (
-              <ChatInbox initialWith={chatWith} />
-            )}
+            </div>
+            <div hidden={tab !== 'inbox'}>
+              <ChatInbox initialWith={chatWith} active={tab === 'inbox'} />
+            </div>
           </div>
         </Card>
 
