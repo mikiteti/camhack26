@@ -41,6 +41,36 @@ export function portfolioRoutes(db) {
     res.json(symbols(req.user.id));
   });
 
+  // Trader watchlist: the players and bots this account follows, oldest first. Same shape as the
+  // meme watchlist: add and remove are idempotent and both answer with the whole list.
+  const tradersWatched = db.prepare(`
+    SELECT u.username FROM trader_watchlist w JOIN users u ON u.id = w.trader_id
+    WHERE w.user_id = ? ORDER BY w.added_at, w.rowid`);
+  const watchedIds = db.prepare('SELECT trader_id FROM trader_watchlist WHERE user_id = ?');
+  const traderByName = db.prepare('SELECT id FROM users WHERE username = ?');
+  const addTrader = db.prepare('INSERT INTO trader_watchlist (user_id, trader_id) VALUES (?, ?) ON CONFLICT DO NOTHING');
+  const removeTrader = db.prepare('DELETE FROM trader_watchlist WHERE user_id = ? AND trader_id = ?');
+  const usernames = (userId) => ({ usernames: tradersWatched.all(userId).map((w) => w.username) });
+  const watchTrader = (req, res) => {
+    const trader = traderByName.get(String(req.params.username));
+    if (!trader) res.status(404).json({ error: 'No user with that name' });
+    else if (trader.id === req.user.id) res.status(400).json({ error: 'You can’t watch yourself' });
+    else return trader;
+  };
+  r.get('/trader-watchlist', requireAuth, (req, res) => res.json(usernames(req.user.id)));
+  r.put('/trader-watchlist/:username', requireAuth, (req, res) => {
+    const trader = watchTrader(req, res);
+    if (!trader) return;
+    addTrader.run(req.user.id, trader.id);
+    res.json(usernames(req.user.id));
+  });
+  r.delete('/trader-watchlist/:username', requireAuth, (req, res) => {
+    const trader = watchTrader(req, res);
+    if (!trader) return;
+    removeTrader.run(req.user.id, trader.id);
+    res.json(usernames(req.user.id));
+  });
+
   r.post('/shorts/:id/close', requireAuth, (req, res) => {
     const id = Number(req.params.id);
     const revision = req.body?.revision;
@@ -93,25 +123,41 @@ export function portfolioRoutes(db) {
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
     const offset = Math.max(Number(req.query.offset) || 0, 0);
 
+    // ?watching=1 shows only the traders on your watchlist. Watched bots show even with bots off,
+    // ranked among everyone like on their profile; people keep the rank of the list you're viewing.
+    const watching = req.query.watching === '1' || req.query.watching === 'true';
     const list = ranked(sort, asc, bots);
     const meId = req.user?.id;
     const myIndex = list.indexOf.get(meId);
     // ?q= finds traders by username or display name; they keep their real rank.
     const q = String(req.query.q ?? '').trim().toLowerCase().slice(0, 40);
+    let source = list;
     let positions = list.rows.map((_, i) => i);
+    if (watching) {
+      const ids = new Set(meId ? watchedIds.all(meId).map((w) => w.trader_id) : []);
+      source = ranked(sort, asc, true);
+      positions = [...ids].map((id) => source.indexOf.get(id)).filter((i) => i != null).sort((a, b) => a - b);
+    }
     if (q) {
       positions = positions.filter((i) => {
-        const u = list.rows[i];
+        const u = source.rows[i];
         return u.username.toLowerCase().includes(q) || (u.displayName ?? '').toLowerCase().includes(q);
       });
     }
+    const rowAt = (i) => {
+      const u = source.rows[i];
+      if (source === list) return publicRow(u, i, meId);
+      const own = u.isBot ? source : list;
+      return publicRow(u, own.indexOf.get(u.id), meId);
+    };
     res.json({
       sort,
       order: asc ? 'asc' : 'desc',
       bots,
+      watching,
       q,
       total: positions.length,
-      leaderboard: positions.slice(offset, offset + limit).map((i) => publicRow(list.rows[i], i, meId)),
+      leaderboard: positions.slice(offset, offset + limit).map(rowAt),
       // Your own row, so the page can show where you stand even off the first page.
       me: myIndex == null ? null : publicRow(list.rows[myIndex], myIndex, meId),
     });

@@ -44,6 +44,9 @@ Errors always look like `{ "error": "human readable message" }`.
 | GET | `/watchlist` | 🔒 | The memes you starred |
 | PUT | `/watchlist/:symbol` | 🔒 | Star a meme |
 | DELETE | `/watchlist/:symbol` | 🔒 | Unstar a meme |
+| GET | `/trader-watchlist` | 🔒 | The traders (players and bots) you starred |
+| PUT | `/trader-watchlist/:username` | 🔒 | Star a trader |
+| DELETE | `/trader-watchlist/:username` | 🔒 | Unstar a trader |
 | GET | `/trades` | 🔒 | Your recent trades |
 | GET | `/leaderboard` | | Traders ranked by net worth, 24h/7d gain, return, trades, volume or best pick |
 | GET | `/users/:username` | | Anyone's portfolio: stats, holdings, recent trades |
@@ -110,6 +113,12 @@ Symbols are case-insensitive (`wifi` = `WIFI`). There are 63 seeded stocks (Wifi
 
 ### Watchlist
 Each account has its own watchlist (the stars on the market list). `GET /watchlist`, `PUT /watchlist/:symbol` and `DELETE /watchlist/:symbol` all answer with the whole list, oldest first: `{ "symbols": ["CAPY", "HONK"] }`. Adding a meme twice or removing one that isn't there is fine; an unknown symbol is a 404.
+
+### Trader watchlist 🔒
+The same for traders, players and bots alike (the stars on the leaderboard and on profiles). `GET /trader-watchlist`,
+`PUT /trader-watchlist/:username` and `DELETE /trader-watchlist/:username` all answer with the whole list, oldest first:
+`{ "usernames": ["bob", "GigaOtter"] }`. Usernames are case-insensitive. An unknown user is a 404; watching yourself is a 400.
+`GET /leaderboard?watching=1` shows the watched traders with their stats and ranks.
 
 ### `GET /news?limit=30&kind=`
 Meme news from Know Your Meme's public RSS feeds, newest first (max 50). Not tied to the exchange. Only stories with a picture are returned, so `image` is always set. `kind` (optional) is `news` (the KYM newsfeed), `editorial` or `meme` (new entries in the meme database).
@@ -425,6 +434,7 @@ Every trader ranked by one metric. Stats are recomputed at most every 10 s.
 | `sort` | `netWorth` | `netWorth`, `change24h`, `change7d`, `returnPct`, `trades`, `volume`, `bestPick` |
 | `order` | `desc` | `asc` or `desc` |
 | `bots` | `0` | `1` includes the simulated traders |
+| `watching` | `0` | `1` lists only the traders on your trader watchlist (empty when logged out) |
 | `limit` / `offset` | `50` / `0` | limit is at most 200 |
 
 Net worth counts holdings at what they would sell for now (fee and slippage included), like `/portfolio`.
@@ -433,6 +443,8 @@ shares are sold into each pool as it stood at that time. Anyone who joined since
 `bestPick` is the open position (bought for at least 1,000 aura) with the biggest % gain since it was bought,
 measured by what it would sell for now.
 `me` is your own row when logged in (also marked `isMe` in the list), even if it isn't on this page.
+With `watching=1`, watched bots show even when `bots=0`; a bot is ranked among everyone and a person keeps
+their rank in the list you asked for (`bots=0` or `1`). `q` searches inside the watchlist.
 ```json
 {
   "sort": "change24h", "order": "desc", "bots": false, "total": 2,
