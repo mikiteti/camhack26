@@ -33,7 +33,17 @@ test('live bots trade at the requested rate, through the real bookkeeping', () =
   // (A buy of "Â5,000 worth" costs a hair under 5,000: shares are rounded down to 4 decimals.)
   const round = trades.filter((t) => t.side === 'buy' && /^(1|15|2|25|3|4|5|6|75|8)0+$/.test(String(Math.round(t.aura_amount))));
   assert.ok(round.length > trades.length * 0.1, `only ${round.length} round buys`);
-  // Balances, holdings, pools and price history still agree with the trade log.
+  // Some bots short memes and cover them again, through the real short positions.
+  const shortTrades = db.prepare('SELECT kind, COUNT(*) AS n FROM short_trades GROUP BY kind').all();
+  const count = (kind) => shortTrades.find((s) => s.kind === kind)?.n ?? 0;
+  assert.ok(live.stats.shorts > 10, `only ${live.stats.shorts} shorts`);
+  assert.ok(live.stats.covers > 0, 'no shorts were covered');
+  assert.equal(count('OPEN'), live.stats.shorts);
+  assert.equal(count('CLOSE'), live.stats.covers);
+  assert.ok(live.stats.shorts < trades.length * 0.1, 'shorts stay a small part of the market');
+  const shorters = db.prepare('SELECT DISTINCT p.user_id FROM short_positions p').all().map((p) => p.user_id);
+  assert.ok(shorters.length > 10 && shorters.every((id) => bots.has(id)));
+  // Balances, holdings, pools and price history still agree with the trade log (shorts included).
   assert.deepEqual(verifyMarket(db), []);
   // Prices follow each meme's fair price.
   const m = live.market();
@@ -56,4 +66,19 @@ test('live bots refuse to start without bots or with a silly rate', () => {
   seed(db);
   assert.throws(() => createLiveBots(db, { tps: 1, log: () => {} }), /no bots/);
   assert.throws(() => createLiveBots(db, { tps: 0, log: () => {} }), /tps/);
+});
+
+test('bots leave room under the short limits for real players', () => {
+  const db = openDb(':memory:');
+  seed(db);
+  simulate(db, { bots: 300, days: 3, trades: 4_000, seed: 4 });
+  const live = createLiveBots(db, { tps: 10, flat: true, seed: 3, shortShare: 0.02, log: () => {} });
+  run(live, Date.now(), 30 * 60);
+  const { escrow } = db.prepare("SELECT COALESCE(SUM(escrow), 0) AS escrow FROM short_positions WHERE status = 'OPEN'").get();
+  const { aura: reserve } = db.prepare('SELECT aura FROM short_reserve WHERE id = 1').get();
+  assert.ok(escrow <= 0.02 * reserve + 1e-6, `bots use ${escrow} of a ${reserve} reserve`);
+
+  const none = createLiveBots(db, { tps: 4, flat: true, seed: 2, shortShare: 0, log: () => {} });
+  run(none, Date.now(), 10 * 60);
+  assert.equal(none.stats.shorts, 0);
 });

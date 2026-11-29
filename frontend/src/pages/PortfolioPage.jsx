@@ -7,10 +7,11 @@
 //   5. Your bought stocks (holding cards, sortable)
 //   6. Badges
 //   then recent trades at the bottom. Other people's portfolios (#/user/<name>) use the same view. Friends live on their own page (#/friends).
-import { IconArrowsSort, IconAward, IconBriefcase, IconChartBar, IconGhost, IconPackage, IconPhoto, IconRobot, IconShoppingBag, IconSparkles } from '@tabler/icons-react'
+import { IconArrowsSort, IconAward, IconBriefcase, IconRocket, IconUsers, IconChartBar, IconGhost, IconPackage, IconPhoto, IconRobot, IconShoppingBag, IconSparkles } from '@tabler/icons-react'
 import { useState } from 'react'
 import { api } from '../lib/api.js'
-import { fmtAura, fmtPct, fmtPrice, fmtShares, fmtSigned, timeAgo } from '../lib/format.js'
+import { fmtAura, fmtCompact, fmtPct, fmtPrice, fmtShares, fmtSigned, timeAgo } from '../lib/format.js'
+import { registerStockIcons } from '../lib/memeArtwork.js'
 import { href, usePoll } from '../lib/hooks.js'
 import { useStore } from '../lib/store.jsx'
 import { Sparkline, withNow } from '../components/charts.jsx'
@@ -292,6 +293,26 @@ function PortfolioView({ own = false, username, displayName, bio, isBot = false,
         )}
       </section>
 
+      {/* Memes this trader put on the platform */}
+      {p?.listed?.length > 0 && (
+        <section>
+          <SectionTitle
+            aside={
+              <span className="text-sm text-ink-400">
+                <IconRocket size={14} className="inline -mt-0.5" /> {p.listed.length} {p.listed.length === 1 ? 'meme' : 'memes'}
+              </span>
+            }
+          >
+            {own ? 'Memes you listed' : 'Memes listed'}
+          </SectionTitle>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {registerStockIcons(p.listed).map((m) => (
+              <ListedCard key={m.symbol} m={m} />
+            ))}
+          </div>
+        </section>
+      )}
+
       {own && p?.shorts && <ShortPositions positions={p.shorts} />}
 
       {/* 6. Badges */}
@@ -412,6 +433,42 @@ function HoldingCard({ h, points, bagholder }) {
         <Mini label="Bought at" value={fmtPrice(h.avgCost)} />
         <Mini label="Price" value={fmtPrice(h.price)} />
         <Mini label="Share of holdings" value={`${h.weight.toFixed(1)}%`} />
+      </div>
+    </a>
+  )
+}
+
+function ListedCard({ m }) {
+  return (
+    <a
+      href={href.stock(m.symbol)}
+      className="group relative block overflow-hidden rounded-card bg-ink-900 p-4 ring-1 ring-ink-700 transition hover:-translate-y-0.5 hover:ring-ink-600"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <MemeAvatar symbol={m.symbol} size="md" />
+          <div className="min-w-0">
+            <div className="truncate font-medium group-hover:underline">{m.name}</div>
+            <div className="text-xs text-ink-400">
+              {m.symbol} · listed {timeAgo(m.listedAt)}
+            </div>
+          </div>
+        </div>
+        {m.removed ? (
+          <MemeTag size="xs" title="Taken down after reports">
+            Removed
+          </MemeTag>
+        ) : (
+          <Change pct={m.changeSinceListing} chip />
+        )}
+      </div>
+      <div className="mt-4 grid grid-cols-3 gap-2 border-t border-ink-800 pt-3 text-xs">
+        <Mini label="Listed at" value={fmtPrice(m.listingPrice)} />
+        <Mini label="Price" value={fmtPrice(m.price)} />
+        <Mini label="Market cap" value={fmtCompact(m.marketCap)} />
+      </div>
+      <div className="mt-2 text-xs text-ink-400">
+        <IconUsers size={12} className="inline -mt-0.5" /> {m.holders} {m.holders === 1 ? 'holder' : 'holders'}
       </div>
     </a>
   )

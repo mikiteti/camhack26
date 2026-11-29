@@ -15,6 +15,10 @@
 //   - Round numbers: people buy "Â5,000 worth" or sell half, not 3,817.2291 aura.
 //   - Each meme's "fair price" wanders around its aura rating, with hype spikes, panic sells and
 //     market-wide moods, and the bots trade towards it, so prices keep moving but stay sane.
+//   - About a quarter of the bots also short memes they think are overpriced, and buy back
+//     (cover) when the price comes back down, when they're well up, or when it runs against
+//     them. Shorts go through the same code as a player's short (src/shorts.js): collateral,
+//     limits, liquidation and expiry all apply. Most trades are still plain buys and sells.
 // Every trade goes through the same code as a player's trade (src/trade.js), in its own
 // transaction, re-reading the pool and the bot's balance first, so it never fights real players.
 
@@ -24,7 +28,7 @@ import { SEED_STOCKS } from './seed.js';
 import { sharesForAura, round } from './amm.js';
 import { isRetired } from './retiredStocks.js';
 import { buyShares, sellShares, maxTradeShares } from './trade.js';
-import { maintainShortsForStock } from './shorts.js';
+import { closeShort, maintainShortsForStock, openShort } from './shorts.js';
 
 export const LIVE_DEFAULTS = {
   tps: 0.2, // trades per second across all bots, as a daily average
@@ -33,6 +37,9 @@ export const LIVE_DEFAULTS = {
   log: console.log,
   verbose: false, // log every trade
   statsSeconds: 60, // how often to print a summary line (0 = never)
+  // Most of the short-selling limits the bots may use together (the shared short reserve and each
+  // meme's short-interest caps), so real players can always still short. 0 = bots never short.
+  shortShare: 0.5,
 };
 
 export const MAX_TPS = 200;
@@ -166,6 +173,7 @@ export function createLiveBots(db, options = {}) {
         activity: Math.exp(p.normal() * 0.8) * (lurker ? 0.15 : 1), // a few people trade a lot
         size: p.next() < 0.03 ? p.uni(2, 4) : Math.exp(p.normal() * 0.5), // whales go big
         paperHands: p.next() < 0.3, // sells everything when things look scary
+        shorter: p.next() < 0.25, // also bets against memes they think are overpriced
         style: styleRoll < 0.55 ? 'value' : styleRoll < 0.8 ? 'momentum' : 'yolo',
         favouriteSeeds: [p.next(), p.next(), p.next(), p.next(), p.next()].slice(0, 2 + Math.floor(p.next() * 4)),
         favourites: [],
@@ -290,21 +298,51 @@ export function createLiveBots(db, options = {}) {
   const getStock = db.prepare('SELECT id, symbol, status, aura_reserve, share_reserve FROM stocks WHERE id = ?');
   const getAura = db.prepare('SELECT aura FROM users WHERE id = ?');
   const getHoldings = db.prepare('SELECT stock_id, shares FROM holdings WHERE user_id = ? AND shares > 0');
+  const getShorts = db.prepare(
+    "SELECT id, stock_id, shares, revision, entry_price, collateral FROM short_positions WHERE user_id = ? AND status = 'OPEN'",
+  );
 
-  const stats = { trades: 0, buys: 0, sells: 0, volume: 0, failed: 0 };
-  let window = { trades: 0, buys: 0, sells: 0, volume: 0, since: 0 };
+  const stats = { trades: 0, buys: 0, sells: 0, shorts: 0, covers: 0, volume: 0, failed: 0 };
+  let window = { trades: 0, buys: 0, sells: 0, shorts: 0, covers: 0, volume: 0, since: 0 };
+  const MAX_SHORTS_PER_BOT = 2;
+  const MAX_SHORT_AURA = Math.min(10_000, config.shortMaxPositionAura); // bots keep their shorts small
+  // How much of the short limits bots use right now: the shared reserve overall, and on one meme.
+  const botShortUse = db.prepare(`
+    SELECT (SELECT aura FROM short_reserve WHERE id = 1) AS reserve,
+      COALESCE(SUM(p.escrow), 0) AS escrow,
+      COALESCE(SUM(CASE WHEN p.stock_id = ? THEN p.collateral END), 0) AS memeAura,
+      COUNT(CASE WHEN p.stock_id = ? THEN 1 END) AS memePositions,
+      COALESCE(SUM(CASE WHEN p.stock_id = ? THEN p.shares END), 0) AS memeShares
+    FROM short_positions p JOIN users u ON u.id = p.user_id WHERE p.status = 'OPEN' AND u.is_bot = 1`);
+  // Would one more bot short (about `aura` of collateral and escrow) stay inside the bots' share?
+  const botsMayShort = (pool, shares, aura) => {
+    const share = opts.shortShare;
+    if (!(share > 0)) return false;
+    const u = botShortUse.get(pool.id, pool.id, pool.id);
+    return (
+      u.reserve != null &&
+      u.escrow + aura <= share * u.reserve &&
+      u.memeAura + aura <= share * config.shortMaxMemeAura &&
+      u.memePositions + 1 <= Math.floor(share * config.shortMaxMemePositions) &&
+      u.memeShares + shares <= share * config.shortMaxMemeShare * pool.share_reserve
+    );
+  };
 
-  // Tries to make one trade; returns true if it did. Runs inside its own transaction.
+  // Tries to make one trade; returns true if it did, or a short to open or cover (which runs in
+  // its own transaction afterwards, because shorts.js opens one itself). Runs inside a transaction.
   const act = (b) => {
     const cash = getAura.get(b.id)?.aura ?? 0;
     const holdings = getHoldings.all(b.id).filter((h) => stocks.has(h.stock_id) && stocks.get(h.stock_id).status !== 'delisted');
+    const shorts = b.shorter ? getShorts.all(b.id).filter((s) => stocks.has(s.stock_id)) : [];
     let worth = cash;
     for (const h of holdings) worth += h.shares * stocks.get(h.stock_id).price;
+    for (const s of shorts) worth += s.collateral;
 
-    // What catches their eye: their own bags, their favourite memes, or whatever's buzzing.
+    // What catches their eye: their own bags (and shorts), their favourite memes, or whatever's buzzing.
     const roll = r.next();
+    const bags = shorts.length ? [...holdings, ...shorts] : holdings;
     let st;
-    if (holdings.length && roll < 0.35) st = stocks.get(r.pick(holdings).stock_id);
+    if (bags.length && roll < 0.35) st = stocks.get(r.pick(bags).stock_id);
     else if (roll < 0.6 && b.favourites.length) st = stocks.get(r.pick(b.favourites));
     else st = pickByAttention();
     if (!st || st.status === 'delisted') return false;
@@ -326,8 +364,23 @@ export function createLiveBots(db, options = {}) {
     const cashShare = worth > 0 ? cash / worth : 0;
     signal += cashShare < 0.1 ? -1.5 : cashShare > 0.8 ? 0.2 : 0; // broke people sell, flush people buy a bit more
 
+    // A short on this meme: cover when it has come back to fair value, when they're well up, or
+    // when it runs against them (paper hands bail early). Otherwise they mostly sit on it.
+    const short = shorts.find((s) => s.stock_id === st.id);
+    if (short) {
+      const move = p / short.entry_price - 1; // above 0: losing
+      let cover = 0.05;
+      if (gap > 0.02) cover = 0.6;
+      else if (move < -0.12) cover = 0.5;
+      else if (move > (b.paperHands ? 0.06 : 0.15)) cover = 0.45;
+      if (r.next() < cover) {
+        const shares = r.next() < 0.75 || short.shares < 2 ? short.shares : floor4(short.shares * r.pick([0.25, 0.5, 0.5]));
+        return { cover: short, shares, st };
+      }
+    }
+
     if (r.next() < sigmoid(signal + 0.1)) {
-      if (st.retired || cash < 50) return false;
+      if (st.retired || short || cash < 50) return false; // nobody buys the meme they're shorting
       const usual = cash * clamp(0.05 * b.size * Math.exp(0.5 * r.normal()), 0.01, 0.7);
       let amount = usual;
       if (b.style === 'value') {
@@ -343,7 +396,18 @@ export function createLiveBots(db, options = {}) {
       return true;
     }
 
-    if (!held) return false;
+    if (!held) {
+      // Nothing to sell: a shorter who thinks it's overpriced might bet against it instead.
+      if (!b.shorter || short || st.retired || shorts.length >= MAX_SHORTS_PER_BOT || cash < 500) return false;
+      if (!(gap < -0.02 && r.next() < sigmoid(-signal - 0.5))) return false;
+      let amount = cash * clamp(0.03 * b.size * Math.exp(0.5 * r.normal()), 0.005, 0.2);
+      amount = Math.min(niceAmount(r, amount), MAX_SHORT_AURA, cash);
+      if (amount < 100) return false;
+      const shares = Math.min(floor4(amount / p), maxTradeShares(pool));
+      if (!(shares >= 0.0001)) return false;
+      if (!botsMayShort(pool, shares, shares * p)) return false; // leave room for real players
+      return { open: st, shares };
+    }
     let shares;
     if (b.paperHands && (fear > 0.3 || gap < -0.25 || trend < -0.1) && r.next() < 0.6) shares = held; // panic sell
     else if (b.style === 'value' && gap < -0.01) {
@@ -357,6 +421,22 @@ export function createLiveBots(db, options = {}) {
     const { q } = sellShares(db, b.id, pool, shares);
     note(b, st, q);
     return true;
+  };
+
+  // Opens or covers a short planned by act(), through the same code as a player's short.
+  const shortTrade = (b, plan) => {
+    const now = Date.now();
+    if (plan.open) {
+      openShort(db, plan.open.id, b.id, plan.shares, { minEntryPrice: 0, maxCollateral: Infinity }, now);
+      stats.shorts++;
+      window.shorts++;
+      if (opts.verbose) log(`${b.name} shorted ${round(plan.shares)} ${plan.open.symbol}`);
+      return;
+    }
+    const result = closeShort(db, plan.cover.id, b.id, plan.shares, plan.cover.revision, now);
+    stats.covers++;
+    window.covers++;
+    if (opts.verbose) log(`${b.name} covered ${round(plan.shares)} ${plan.st.symbol} (P&L Â${round(result.pnl ?? 0, 2)})`);
   };
 
   const note = (b, st, q) => {
@@ -376,7 +456,12 @@ export function createLiveBots(db, options = {}) {
   const tryTrade = (b) => {
     for (let attempt = 0; attempt < 6; attempt++) {
       try {
-        if (transaction(db, () => act(b))) return true;
+        const plan = transaction(db, () => act(b));
+        if (plan === true) return true;
+        if (plan) {
+          shortTrade(b, plan);
+          return true;
+        }
       } catch (err) {
         stats.failed++;
         if (err.code === 'ERR_SQLITE_ERROR' && /locked|busy/i.test(err.message)) return false; // try again next time
@@ -414,13 +499,15 @@ export function createLiveBots(db, options = {}) {
     if (expected > 20) correction = clamp(correction * Math.pow(clamp(expected / Math.max(actual, 1), 0.5, 2), 0.05), 0.5, 3);
     if (opts.statsSeconds && now - lastStats >= opts.statsSeconds * SEC) {
       const secs = (now - window.since) / SEC;
+      const made = window.trades + window.shorts + window.covers;
       log(
-        `${new Date(now).toISOString().slice(0, 19).replace('T', ' ')}  ${window.trades} trades in ${Math.round(secs)}s ` +
-          `(${(window.trades / secs).toFixed(2)}/s, aiming for ${rateAt(now).toFixed(2)}/s), ` +
-          `${window.buys} buys / ${window.sells} sells, Â${Math.round(window.volume).toLocaleString("en-GB")} traded`,
+        `${new Date(now).toISOString().slice(0, 19).replace('T', ' ')}  ${made} trades in ${Math.round(secs)}s ` +
+          `(${(made / secs).toFixed(2)}/s, aiming for ${rateAt(now).toFixed(2)}/s), ` +
+          `${window.buys} buys / ${window.sells} sells, ${window.shorts} shorts / ${window.covers} covers, ` +
+          `Â${Math.round(window.volume).toLocaleString("en-GB")} traded`,
       );
       lastStats = now;
-      window = { trades: 0, buys: 0, sells: 0, volume: 0, since: now };
+      window = { trades: 0, buys: 0, sells: 0, shorts: 0, covers: 0, volume: 0, since: now };
     }
   };
   const everyMinute = (now) => {
@@ -477,6 +564,8 @@ const HELP = `Keep the bots trading in real time with realistic trades, next to 
   --tps N        trades per second across all bots together, as a daily average
                  (default: BOT_TPS, else ${LIVE_DEFAULTS.tps}; 1 = 86,400 trades a day). Max ${MAX_TPS}.
   --flat         same rate all day instead of busier evenings and quieter nights
+  --short-share F  most of the short limits (short reserve, per-meme caps) all bots together
+                 may use, 0 to 1 (default: BOT_SHORT_SHARE, else ${LIVE_DEFAULTS.shortShare}); 0 = no bot shorts
   --seed N       random seed for the market's moods (bots' personalities never change)
   --verbose      log every trade
   --quiet        no summary line every minute
@@ -490,6 +579,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a === '--help' || a === '-h') out.help = true;
     else if (a === '--flat') out.flat = true;
+    else if (a === '--short-share') out.shortShare = Number(argv[++i]);
     else if (a === '--verbose') out.verbose = true;
     else if (a === '--quiet') out.statsSeconds = 0;
     else if (a === '--tps' || a === '--seed') out[a.slice(2)] = Number(argv[++i]);
@@ -507,6 +597,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
   args.tps ??= process.env.BOT_TPS != null && process.env.BOT_TPS !== '' ? Number(process.env.BOT_TPS) : LIVE_DEFAULTS.tps;
   if (process.env.BOT_FLAT === 'true') args.flat = true;
+  if (args.shortShare == null && process.env.BOT_SHORT_SHARE) args.shortShare = Number(process.env.BOT_SHORT_SHARE);
+  if (args.shortShare != null && !(args.shortShare >= 0 && args.shortShare <= 1)) {
+    console.error(`--short-share must be between 0 and 1 (got ${args.shortShare})`);
+    process.exit(1);
+  }
   if (!(args.tps > 0 && args.tps <= MAX_TPS)) {
     console.error(`--tps must be a number above 0 and at most ${MAX_TPS} (got ${args.tps})`);
     process.exit(1);
@@ -530,7 +625,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       live.stop();
       clearTimeout(timer);
       const s = live.stats;
-      console.log(`Stopping: ${s.trades} bot trades this run (${s.buys} buys, ${s.sells} sells), Â${Math.round(s.volume).toLocaleString('en-GB')} traded`);
+      console.log(`Stopping: ${s.trades} bot trades this run (${s.buys} buys, ${s.sells} sells, ${s.shorts} shorts, ${s.covers} covers), Â${Math.round(s.volume).toLocaleString('en-GB')} traded`);
       db.close();
       process.exit(0);
     });
